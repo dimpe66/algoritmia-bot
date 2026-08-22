@@ -1,0 +1,4 @@
+gradio>=4.44.0
+pandas>=2.2.0
+pyswip>=0.3.0
+pytest>=8.0.0
