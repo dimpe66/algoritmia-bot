@@ -1,9 +1,38 @@
 from __future__ import annotations
 
+import os
+import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
 from src.expert_engine import ExpertEngine
+
+
+def ensure_swipl_on_path() -> str | None:
+    """Deja `swipl` accesible para PySwip y devuelve la carpeta usada.
+
+    En Windows el instalador agrega SWI-Prolog al PATH del sistema, pero las
+    consolas que ya estaban abiertas siguen con el PATH viejo y PySwip falla con
+    un error poco descriptivo. Buscarlo en las ubicaciones habituales evita tener
+    que reiniciar la terminal.
+    """
+    if shutil.which("swipl"):
+        return None
+    if not sys.platform.startswith("win"):
+        return None
+
+    candidates = [
+        Path(r"C:\Program Files\swipl\bin"),
+        Path(r"C:\Program Files (x86)\swipl\bin"),
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "swipl" / "bin",
+    ]
+    for folder in candidates:
+        if (folder / "swipl.exe").exists():
+            os.environ["PATH"] = f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"
+            os.environ.setdefault("SWI_HOME_DIR", str(folder.parent))
+            return str(folder)
+    return None
 
 
 def atom(value: Any) -> str:
@@ -66,6 +95,19 @@ def export_facts(engine: ExpertEngine, output_path: str | Path = "prolog/generat
     return output
 
 
+# Aridad de cada predicado de hechos, para poder retractarlos antes de recargar.
+FACT_ARITIES = {
+    "cpu": 9,
+    "motherboard": 8,
+    "ram": 6,
+    "gpu": 7,
+    "storage": 5,
+    "psu": 6,
+    "case": 7,
+    "cooler": 6,
+}
+
+
 class PrologBridge:
     def __init__(
         self,
@@ -82,6 +124,7 @@ class PrologBridge:
 
     def connect(self) -> bool:
         try:
+            ensure_swipl_on_path()
             from pyswip import Prolog
 
             export_facts(self.engine, self.facts_path)
@@ -93,6 +136,26 @@ class PrologBridge:
         except Exception as exc:
             self.error = str(exc)
             self.available = False
+            return False
+
+    def refresh_facts(self) -> bool:
+        """Regenera los hechos desde el JSON y los vuelve a cargar.
+
+        Sin esto, editar la base de componentes desde la interfaz deja a Prolog
+        razonando con datos viejos. Hay que retractar primero: un `consult` sobre
+        predicados dinamicos agrega hechos en lugar de reemplazarlos.
+        """
+        if not self.available or self.prolog is None:
+            return False
+        try:
+            for name, arity in FACT_ARITIES.items():
+                arguments = ", ".join("_" for _ in range(arity))
+                list(self.prolog.query(f"retractall({name}({arguments}))"))
+            export_facts(self.engine, self.facts_path)
+            self.prolog.consult(str(self.facts_path.resolve()))
+            return True
+        except Exception as exc:
+            self.error = str(exc)
             return False
 
     def query(self, expression: str) -> list[dict[str, Any]]:

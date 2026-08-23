@@ -40,13 +40,6 @@ compatible_cooler_case(Cooler, Case) :-
     case(Case, _, _, _, _, MaxCoolerHeight, _),
     Height =< MaxCoolerHeight.
 
-compatible_gpu_psu(GPU, PSU) :-
-    gpu(GPU, _, _, _, Tdp, _, Connector),
-    psu(PSU, _, _, Wattage, _, Connectors),
-    member(Connector, Connectors),
-    Required is ceil((Tdp + 180) * 1.2),
-    Wattage >= Required.
-
 compatible_storage_mb(Storage, MB) :-
     storage(Storage, _, _, Interface, _),
     motherboard(MB, _, _, _, _, _, _, Interfaces),
@@ -57,13 +50,52 @@ compatible_psu_case(PSU, Case) :-
     case(Case, _, _, _, _, _, PsuFormFactors),
     member(FormFactor, PsuFormFactors).
 
+% --- Fuente ---------------------------------------------------------------
+%
+% El atomo `none` representa "todavia no hay nada elegido en esa categoria".
+% Permite validar la fuente durante la configuracion, antes de que el usuario
+% haya elegido CPU o GPU, con los mismos valores por defecto que usa Python.
+
+consumo_cpu(none, 65) :- !.
+consumo_cpu(CPU, Tdp) :-
+    cpu(CPU, _, _, _, _, _, Tdp, _, _).
+
+consumo_gpu(none, 0) :- !.
+consumo_gpu(GPU, Tdp) :-
+    gpu(GPU, _, _, _, Tdp, _, _).
+
+% Consumo estimado del sistema, con 20% de margen.
+% Debe coincidir exactamente con ExpertEngine.required_wattage de
+% src/expert_engine.py. La paridad se verifica en tests/test_prolog_parity.py.
+potencia_requerida(CPU, GPU, Required) :-
+    consumo_cpu(CPU, CpuTdp),
+    consumo_gpu(GPU, GpuTdp),
+    Required is ceil((CpuTdp + GpuTdp + 80) * 1.2).
+
+% La potencia depende de CPU y GPU; el conector, solo de la GPU.
+psu_suficiente(CPU, GPU, PSU) :-
+    potencia_requerida(CPU, GPU, Required),
+    psu(PSU, _, _, Wattage, _, _),
+    Wattage >= Required.
+
+psu_conector_ok(GPU, PSU) :-
+    gpu(GPU, _, _, _, _, _, Connector),
+    psu(PSU, _, _, _, _, Connectors),
+    member(Connector, Connectors).
+
+compatible_cpu_gpu_psu(CPU, GPU, PSU) :-
+    psu_suficiente(CPU, GPU, PSU),
+    psu_conector_ok(GPU, PSU).
+
+% --- Configuracion completa -----------------------------------------------
+
 configuracion_valida(CPU, MB, RAM, GPU, Storage, PSU, Case, Cooler) :-
     compatible_cpu_mb(CPU, MB),
     compatible_mb_ram(MB, RAM),
     compatible_storage_mb(Storage, MB),
     compatible_mb_case(MB, Case),
     compatible_gpu_case(GPU, Case),
-    compatible_gpu_psu(GPU, PSU),
+    compatible_cpu_gpu_psu(CPU, GPU, PSU),
     compatible_psu_case(PSU, Case),
     compatible_cpu_cooler(CPU, Cooler),
     compatible_cooler_case(Cooler, Case).

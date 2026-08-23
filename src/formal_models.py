@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from itertools import product
 from time import perf_counter
 from typing import TYPE_CHECKING
@@ -31,19 +32,194 @@ class Automaton:
         return state, trace
 
 
+# ---------------------------------------------------------------------------
+# Maquina de Turing
+# ---------------------------------------------------------------------------
+#
+# El lenguaje que decide es L = {w#w | w en Sigma*}: la mitad izquierda codifica
+# los requisitos del CPU y la derecha las capacidades de la motherboard.
+#
+#     AM5#AM5        -> ACEPTA
+#     AM5#LGA1700    -> RECHAZA
+#
+# Este lenguaje NO es regular (por el lema de bombeo, el automata deberia recordar
+# la primera mitad completa y sus estados son finitos) y NO es libre de contexto
+# (una pila resuelve w#w^R, con la segunda mitad invertida, pero no w#w en el
+# mismo orden). Por eso hace falta una Maquina de Turing: no hay modelo mas debil
+# que lo decida.
+
+BLANK = "_"
+# El simbolo de marcado tiene que estar FUERA del alfabeto de entrada:
+# Gamma = Sigma + {separador, blanco, marca}. No sirve 'X' porque aparece
+# en cadenas reales como 'ATX'.
+MARK = "·"
+
+
+@dataclass(frozen=True)
+class Transition:
+    """Una entrada de la funcion de transicion: delta(estado, simbolo)."""
+
+    state: str
+    write: str
+    move: int  # +1 derecha, -1 izquierda
+
+
+class TuringMachine:
+    """Maquina de Turing deterministica de una cinta."""
+
+    def __init__(
+        self,
+        delta: dict[tuple[str, str], Transition],
+        initial: str = "q_lee",
+        accept: str = "q_acepta",
+        reject: str = "q_rechaza",
+    ) -> None:
+        self.delta = delta
+        self.initial = initial
+        self.accept = accept
+        self.reject = reject
+
+    @property
+    def states(self) -> list[str]:
+        found = {self.initial, self.accept, self.reject}
+        for (state, _), transition in self.delta.items():
+            found.add(state)
+            found.add(transition.state)
+        return sorted(found)
+
+    @property
+    def tape_alphabet(self) -> list[str]:
+        found = set()
+        for (_, symbol), transition in self.delta.items():
+            found.add(symbol)
+            found.add(transition.write)
+        return sorted(found)
+
+    def run(self, word: str, max_steps: int = 10_000) -> tuple[bool, list[str]]:
+        """Ejecuta la maquina y devuelve (acepta, traza paso a paso)."""
+        tape = [BLANK] + list(word) + [BLANK]
+        head = 1
+        state = self.initial
+        steps = 0
+        trace = [self._snapshot(steps, state, tape, head)]
+
+        while state not in (self.accept, self.reject):
+            if steps >= max_steps:
+                trace.append(f"Corte: se superaron {max_steps} pasos.")
+                return False, trace
+
+            transition = self.delta.get((state, tape[head]))
+            if transition is None:
+                state = self.reject
+                trace.append(self._snapshot(steps, state, tape, head, "no hay transicion definida"))
+                break
+
+            tape[head] = transition.write
+            head += transition.move
+            state = transition.state
+            steps += 1
+
+            if head < 0:
+                tape.insert(0, BLANK)
+                head = 0
+            while head >= len(tape):
+                tape.append(BLANK)
+
+            trace.append(self._snapshot(steps, state, tape, head))
+
+        return state == self.accept, trace
+
+    def _snapshot(self, step: int, state: str, tape: list[str], head: int, note: str = "") -> str:
+        left = "".join(tape[:head])
+        right = "".join(tape[head + 1:])
+        cell = tape[head]
+        suffix = f"   <- {note}" if note else ""
+        return f"paso {step:>3} | {state:<14} | {left}[{cell}]{right}{suffix}"
+
+    def transitions_table(self) -> list[str]:
+        """Funcion de transicion en formato legible, para el informe."""
+        rows = []
+        for (state, symbol) in sorted(self.delta):
+            transition = self.delta[(state, symbol)]
+            direction = "R" if transition.move > 0 else "L"
+            rows.append(f"delta({state}, {symbol}) = ({transition.state}, {transition.write}, {direction})")
+        return rows
+
+
+def build_equality_tm(alphabet: list[str], separator: str = "#") -> TuringMachine:
+    """Construye la MT que decide L = {w#w}.
+
+    Estrategia clasica de ida y vuelta: marcar el primer simbolo pendiente de la
+    mitad izquierda y recordarlo en el estado, cruzar el separador, comparar con
+    el primer simbolo pendiente de la mitad derecha, marcarlo y volver al extremo
+    izquierdo. Acepta cuando ambas mitades quedaron completamente marcadas.
+    """
+    delta: dict[tuple[str, str], Transition] = {}
+
+    # q_lee: saltear lo ya marcado y tomar el proximo simbolo pendiente.
+    delta[("q_lee", MARK)] = Transition("q_lee", MARK, +1)
+    for a in alphabet:
+        delta[("q_lee", a)] = Transition(f"q_busca_{a}", MARK, +1)
+
+    for a in alphabet:
+        # q_busca_a: avanzar por el resto de la mitad izquierda hasta el separador.
+        for b in alphabet:
+            delta[(f"q_busca_{a}", b)] = Transition(f"q_busca_{a}", b, +1)
+        delta[(f"q_busca_{a}", separator)] = Transition(f"q_compara_{a}", separator, +1)
+
+        # q_compara_a: saltear lo ya marcado de la derecha y comparar.
+        delta[(f"q_compara_{a}", MARK)] = Transition(f"q_compara_{a}", MARK, +1)
+        for b in alphabet:
+            if b == a:
+                delta[(f"q_compara_{a}", b)] = Transition("q_vuelve", MARK, -1)
+            else:
+                delta[(f"q_compara_{a}", b)] = Transition("q_rechaza", b, +1)
+        # La mitad derecha es mas corta que la izquierda.
+        delta[(f"q_compara_{a}", BLANK)] = Transition("q_rechaza", BLANK, +1)
+
+    # q_vuelve: retroceder hasta el extremo izquierdo de la cinta.
+    for symbol in [*alphabet, MARK, separator]:
+        delta[("q_vuelve", symbol)] = Transition("q_vuelve", symbol, -1)
+    delta[("q_vuelve", BLANK)] = Transition("q_lee", BLANK, +1)
+
+    # Izquierda completamente marcada: verificar que la derecha tambien lo este.
+    delta[("q_lee", separator)] = Transition("q_verifica", separator, +1)
+    delta[("q_verifica", MARK)] = Transition("q_verifica", MARK, +1)
+    delta[("q_verifica", BLANK)] = Transition("q_acepta", BLANK, -1)
+    for a in alphabet:
+        # Quedaron simbolos sin marcar: la mitad derecha es mas larga.
+        delta[("q_verifica", a)] = Transition("q_rechaza", a, +1)
+
+    return TuringMachine(delta)
+
+
 class SocketTuringMachine:
+    """Decide si el socket del CPU y el de la motherboard son el mismo.
+
+    La entrada se codifica como `socket_cpu#socket_motherboard`. El alfabeto se
+    deriva de la propia entrada, asi que tambien sirve para cadenas mas ricas
+    como `AM5,DDR5,ATX#AM5,DDR5,ATX`.
+    """
+
+    separator = "#"
+
     def run(self, tape: str) -> tuple[bool, list[str]]:
-        trace = [f"Entrada: {tape}"]
-        if "#" not in tape:
-            trace.append("Rechaza: falta separador #.")
-            return False, trace
-        left, right = tape.split("#", 1)
-        trace.append(f"Lee socket CPU: {left}")
-        trace.append("Avanza hasta #")
-        trace.append(f"Lee socket motherboard: {right}")
-        accepted = left == right
-        trace.append("Acepta: sockets iguales." if accepted else "Rechaza: sockets diferentes.")
-        return accepted, trace
+        if MARK in tape:
+            return False, [f"Entrada invalida: '{MARK}' es el simbolo de marcado de la cinta."]
+        if self.separator not in tape:
+            return False, [f"Entrada invalida: falta el separador '{self.separator}'."]
+
+        alphabet = sorted({symbol for symbol in tape if symbol != self.separator})
+        machine = build_equality_tm(alphabet, self.separator)
+        accepted, trace = machine.run(tape)
+
+        header = [
+            f"L = {{w{self.separator}w}}  con Sigma = {{{', '.join(alphabet)}}}",
+            f"Estados: {len(machine.states)}   Transiciones: {len(machine.delta)}",
+            f"Entrada: {tape}",
+            "",
+        ]
+        return accepted, header + trace
 
 
 def run_complexity_experiment(engine: "ExpertEngine", use_case: str, budget: int, max_per_category: int) -> list[dict[str, int | float]]:
@@ -62,7 +238,7 @@ def run_complexity_experiment(engine: "ExpertEngine", use_case: str, budget: int
             selection = {category: item["id"] for category, item in zip(categories, combo)}
             if engine.total_cost(selection) <= budget:
                 inside_budget += 1
-                if engine.is_compatible(selection):
+                if engine.is_compatible(selection, use_prolog=False):
                     valid += 1
         elapsed_ms = round((perf_counter() - start) * 1000, 3)
         rows.append(

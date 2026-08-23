@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -9,10 +10,23 @@ import pandas as pd
 
 from src.expert_engine import CATEGORIES, CATEGORY_LABELS, USE_PROFILES, ExpertEngine
 from src.formal_models import Automaton, SocketTuringMachine, run_complexity_experiment
+from src.prolog_bridge import PrologBridge
 
 
 ROOT = Path(__file__).parent
 engine = ExpertEngine(ROOT / "data" / "components.json")
+
+# El motor de inferencia del sistema experto es Prolog: con el bridge conectado,
+# cada regla de compatibilidad la resuelve prolog/knowledge_base.pl. Si SWI-Prolog
+# no esta instalado, responde el motor Python equivalente y la app sigue andando.
+# Que los dos coincidan se verifica en tests/test_prolog_parity.py.
+bridge = PrologBridge(
+    engine,
+    ROOT / "prolog" / "knowledge_base.pl",
+    ROOT / "prolog" / "generated_facts.pl",
+)
+bridge.connect()
+engine.attach_bridge(bridge)
 
 CATEGORY_ICONS = {
     "cpu": "◆",
@@ -358,6 +372,11 @@ body {
 }
 .check.ok { border-color: #99d6b7; background: #f0fbf5; }
 .check.bad { border-color: #f0a6a0; background: #fff5f4; }
+.check.warn { border-color: #f0cf8f; background: #fffaef; }
+.engine-badge { float: right; font-size: 11px; font-weight: 600; padding: 3px 9px;
+  border-radius: 999px; background: #e6effa; color: #24507f; letter-spacing: .03em; }
+.engine-badge.fallback { background: #f3f0e6; color: #7a6a3d; }
+.panel h4 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
 #component_choice {
   margin: 14px 0;
   border: 1px solid var(--line) !important;
@@ -620,20 +639,29 @@ def build_html(selection: dict[str, str | None], use_case: str, min_budget: int,
 
 
 def expert_html(selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int) -> str:
+    """Los tres niveles del sistema experto, separados y en orden:
+    compatibilidad (puede funcionar), adecuacion (sirve para el uso) y
+    presupuesto (es una buena eleccion)."""
     checks = engine.compatibility_checks(selection)
     adequacy = engine.adequacy(selection, use_case)
-    blocks = []
-    if not checks:
-        blocks.append('<div class="check">Todavia no hay pares suficientes para validar compatibilidad.</div>')
-    for check in checks:
-        blocks.append(f'<div class="check {"ok" if check.ok else "bad"}">{check.message}</div>')
-    for check in adequacy:
-        blocks.append(f'<div class="check {"ok" if check.ok else "bad"}">{check.message}</div>')
-    blocks.append(f'<div class="check">{engine.budget_status(selection, min_budget, max_budget)}</div>')
+
+    def block(items: list[Any], empty_message: str, bad_class: str) -> str:
+        if not items:
+            return f'<div class="check">{empty_message}</div>'
+        return "".join(
+            f'<div class="check {"ok" if item.ok else bad_class}">{item.message}</div>'
+            for item in items
+        )
+
     return f"""
     <div class="panel">
-      <h3>Diagnostico experto</h3>
-      <div class="checks">{''.join(blocks)}</div>
+      <h3>Diagnostico experto<span class="engine-badge {"" if engine.prolog_available else "fallback"}">motor: {engine.reasoner}</span></h3>
+      <h4>1 · Compatibilidad</h4>
+      <div class="checks">{block(checks, "Todavia no hay pares suficientes para validar compatibilidad.", "bad")}</div>
+      <h4>2 · Adecuacion a {use_case}</h4>
+      <div class="checks">{block(adequacy, "Elegi componentes para evaluar la adecuacion al uso.", "warn")}</div>
+      <h4>3 · Presupuesto</h4>
+      <div class="checks"><div class="check">{engine.budget_status(selection, min_budget, max_budget)}</div></div>
     </div>
     """
 
@@ -725,9 +753,11 @@ def component_template(category_label: str) -> str:
 
 
 def save_component(category_label: str, payload: str, selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
+    # Ver el final de la funcion: despues de tocar el JSON hay que recargar Prolog.
     category = label_to_category(category_label)
     message = engine.upsert_component(category, payload)
     ui = render_state(selection or blank_selection(), step_index, use_case, min_budget, max_budget)
+    bridge.refresh_facts()
     return [message, category_table(category_label), *ui]
 
 
@@ -738,7 +768,59 @@ def delete_component(category_label: str, component_id: str, selection: dict[str
     if selection.get(category) == component_id:
         selection[category] = None
     ui = render_state(selection, step_index, use_case, min_budget, max_budget)
+    bridge.refresh_facts()
     return [message, category_table(category_label), *ui]
+
+
+def prolog_status_html() -> str:
+    if engine.prolog_available:
+        return """
+        <div class="panel">
+          <h3>Motor de inferencia</h3>
+          <div class="check ok">Prolog conectado. Las reglas de compatibilidad las resuelve
+          <b>prolog/knowledge_base.pl</b>, no el codigo Python.</div>
+          <div class="check">Los hechos se generan desde <b>data/components.json</b> hacia
+          <b>prolog/generated_facts.pl</b> cada vez que arranca la app o editas la base.</div>
+        </div>
+        """
+    return f"""
+    <div class="panel">
+      <h3>Motor de inferencia</h3>
+      <div class="check bad">SWI-Prolog no disponible: {bridge.error}</div>
+      <div class="check">La app sigue funcionando con el motor Python equivalente
+      de <b>src/expert_engine.py</b>.</div>
+    </div>
+    """
+
+
+def run_prolog_query(goal: str) -> str:
+    """Ejecuta una consulta cruda contra el motor y muestra las sustituciones."""
+    goal = (goal or "").strip().rstrip(".")
+    if not goal:
+        return "Escribi una consulta, por ejemplo: compatible_cpu_mb('ryzen_7_7700', MB)"
+    if not engine.prolog_available:
+        return f"Prolog no esta disponible en este entorno.\n{bridge.error}"
+    try:
+        answers = bridge.query(goal)
+    except Exception as exc:
+        return f"La consulta fallo:\n{exc}"
+    if not answers:
+        return "false.\n\nProlog no encontro ninguna solucion."
+    if answers == [{}]:
+        return "true.\n\nLa meta se cumple, sin variables que instanciar."
+    lines = [f"{len(answers)} solucion(es):", ""]
+    for answer in answers:
+        lines.append("  " + ",  ".join(f"{name} = {value}" for name, value in answer.items()))
+    return "\n".join(lines)
+
+
+def prolog_rules_text() -> str:
+    return (ROOT / "prolog" / "knowledge_base.pl").read_text(encoding="utf-8")
+
+
+def prolog_facts_text() -> str:
+    path = ROOT / "prolog" / "generated_facts.pl"
+    return path.read_text(encoding="utf-8") if path.exists() else "Todavia no se generaron hechos."
 
 
 def turing_demo(cpu_socket: str, mb_socket: str) -> str:
@@ -803,6 +885,28 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             reload_button = gr.Button("Recargar tabla")
         editor_status = gr.Textbox(label="Resultado", lines=2)
 
+    with gr.Tab("Prolog"):
+        prolog_status = gr.HTML(prolog_status_html())
+        gr.Markdown(
+            "Consultas de ejemplo (probalas cambiando lo que esta entre comillas por variables "
+            "en mayuscula, que es lo que hace la magia):\n"
+            "- `compatible_cpu_mb('ryzen_7_7700', MB)` — que motherboards le sirven a ese CPU\n"
+            "- `compatible_cpu_mb(CPU, 'msi_b650')` — que CPUs entran en esa motherboard\n"
+            "- `compatible_mb_ram('msi_b650', RAM)` — que memorias acepta\n"
+            "- `potencia_requerida('i7_13700', 'rtx_4070_super', W)` — cuantos watts hacen falta\n"
+            "- `configuracion_valida(CPU, 'msi_b650', RAM, GPU, S, PSU, C, K)` — configuraciones completas"
+        )
+        prolog_goal = gr.Textbox(
+            value="compatible_cpu_mb('ryzen_7_7700', MB)",
+            label="Consulta Prolog",
+        )
+        prolog_run = gr.Button("Consultar", elem_classes=["primary-action"])
+        prolog_output = gr.Textbox(label="Respuesta del motor", lines=12)
+        with gr.Accordion("Reglas cargadas: prolog/knowledge_base.pl", open=False):
+            prolog_rules = gr.Code(value=prolog_rules_text(), label="knowledge_base.pl")
+        with gr.Accordion("Hechos generados: prolog/generated_facts.pl", open=False):
+            prolog_facts = gr.Code(value=prolog_facts_text(), label="generated_facts.pl")
+
     with gr.Tab("Teoria funcional"):
         with gr.Row():
             automaton_events = gr.Textbox(value="elegir_uso, definir_presupuesto, seleccionar_componente, completar, validar_ok", label="Eventos del automata separados por coma")
@@ -837,6 +941,9 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     delete_button.click(delete_component, [editor_category, component_id, selection_state, step_state, use_case, min_budget, max_budget], [editor_status, components_table, *ui_outputs])
     reload_button.click(category_table, editor_category, components_table)
 
+    prolog_run.click(run_prolog_query, prolog_goal, prolog_output)
+    prolog_goal.submit(run_prolog_query, prolog_goal, prolog_output)
+
     automaton_button.click(automaton_demo, automaton_events, automaton_output)
     turing_button.click(turing_demo, [cpu_socket, mb_socket], turing_output)
     experiment_button.click(complexity_demo, [experiment_size, experiment_budget, use_case], experiment_table)
@@ -844,4 +951,11 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
 
 
 if __name__ == "__main__":
-    demo.launch(css=APP_CSS, theme=gr.themes.Soft(primary_hue="blue", neutral_hue="slate"))
+    # GRADIO_SHARE=1 publica un link temporal de gradio.live (72 hs), util para
+    # mostrar la demo sin que el otro instale nada, y para correr en Colab.
+    share = os.environ.get("GRADIO_SHARE", "").lower() in {"1", "true", "si"}
+    demo.launch(
+        css=APP_CSS,
+        theme=gr.themes.Soft(primary_hue="blue", neutral_hue="slate"),
+        share=share,
+    )

@@ -12,7 +12,7 @@ Primera iteracion funcional del TP de Logica y Algoritmia. La app permite selecc
 - Recomendacion automatica de build dentro del presupuesto.
 - Asistente simple por intenciones: faltantes, presupuesto, compatibilidad, siguiente paso y adecuacion.
 - Editor de componentes sobre `data/components.json`.
-- Simulacion de automata del proceso y maquina de Turing para comparar sockets.
+- Simulacion del automata del proceso y de una Maquina de Turing real (cinta, cabezal y funcion de transicion explicita) que decide L = {w#w}.
 - Experimento basico de complejidad contando combinaciones y tiempos.
 
 ## Ejecutar
@@ -34,6 +34,9 @@ http://127.0.0.1:7860
 ```powershell
 .\.venv\Scripts\python -m pytest -q
 ```
+
+Las pruebas de `tests/test_prolog_parity.py` requieren SWI-Prolog; si no esta instalado
+aparecen como `skipped` en lugar de fallar.
 
 ## Prolog opcional
 
@@ -58,4 +61,14 @@ tests/test_engine.py      Casos de prueba iniciales
 
 ## Nota sobre Prolog
 
-La primera iteracion deja reglas Prolog y exportacion de hechos desde JSON, pero la app usa un motor Python equivalente para que la demo funcione aunque la maquina no tenga SWI-Prolog instalado.
+`prolog/knowledge_base.pl` es la fuente de verdad conceptual del sistema experto. La app
+incluye ademas un motor Python en `src/expert_engine.py` para que la demo corra en
+maquinas sin SWI-Prolog instalado.
+
+Que los dos digan lo mismo no es una promesa: se verifica en `tests/test_prolog_parity.py`,
+que compara los veredictos de ambos motores sobre una muestra de configuraciones completas
+y sobre la formula de potencia requerida. Esas pruebas se saltean solas si SWI-Prolog o
+PySwip no estan disponibles, asi que conviene correrlas al menos una vez en Colab.
+
+Pendiente: que `app.py` consulte a Prolog cuando esta disponible, en lugar de usar siempre
+el motor Python.
