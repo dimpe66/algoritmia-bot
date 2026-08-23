@@ -222,32 +222,66 @@ class SocketTuringMachine:
         return accepted, header + trace
 
 
-def run_complexity_experiment(engine: "ExpertEngine", use_case: str, budget: int, max_per_category: int) -> list[dict[str, int | float]]:
-    rows: list[dict[str, int | float]] = []
-    categories = list(engine.components.keys())
+def run_complexity_experiment(
+    engine: "ExpertEngine",
+    use_case: str,
+    budget: int,
+    max_per_category: int,
+    brute_force_limit: int = 400_000,
+) -> list[dict[str, object]]:
+    """Mide el efecto de la poda sobre el espacio de busqueda.
+
+    Para cada tamaño de catalogo compara dos formas de resolver el mismo problema:
+
+    - **sin poda**: enumerar el producto cartesiano completo y filtrar al final;
+    - **con poda**: backtracking que abandona una rama apenas viola una regla o
+      no entra en el presupuesto.
+
+    Las dos encuentran exactamente las mismas configuraciones validas (columna
+    `validas`), asi que la diferencia de tiempo es puro ahorro. La enumeracion
+    completa se saltea cuando supera `brute_force_limit` combinaciones, porque
+    crece exponencialmente y bloquearia la interfaz.
+    """
+    from src.expert_engine import CATEGORIES
+
+    rows: list[dict[str, object]] = []
     for size in range(1, max_per_category + 1):
-        pools = [engine.components[category][:size] for category in categories]
+        pools = {category: engine.components[category][:size] for category in CATEGORIES}
         total_combinations = 1
-        for pool in pools:
+        for pool in pools.values():
             total_combinations *= len(pool)
 
         start = perf_counter()
-        valid = 0
-        inside_budget = 0
-        for combo in product(*pools):
-            selection = {category: item["id"] for category, item in zip(categories, combo)}
-            if engine.total_cost(selection) <= budget:
-                inside_budget += 1
-                if engine.is_compatible(selection, use_prolog=False):
-                    valid += 1
-        elapsed_ms = round((perf_counter() - start) * 1000, 3)
+        stats = engine.search_configurations(pools, budget)
+        ms_con_poda = round((perf_counter() - start) * 1000, 2)
+
+        if total_combinations <= brute_force_limit:
+            start = perf_counter()
+            valid_brute = 0
+            for combo in product(*(pools[category] for category in CATEGORIES)):
+                selection = {category: item["id"] for category, item in zip(CATEGORIES, combo)}
+                if engine.total_cost(selection) <= budget and engine.is_compatible(selection, use_prolog=False):
+                    valid_brute += 1
+            ms_sin_poda: object = round((perf_counter() - start) * 1000, 2)
+            coinciden = "si" if valid_brute == stats["completas"] else "NO"
+            ahorro = f"{ms_sin_poda / ms_con_poda:.0f}x" if ms_con_poda else "-"
+        else:
+            ms_sin_poda = "no medido"
+            coinciden = "-"
+            ahorro = "-"
+
         rows.append(
             {
-                "componentes_por_categoria": size,
-                "combinaciones_maximas": total_combinations,
-                "dentro_presupuesto": inside_budget,
-                "validas": valid,
-                "tiempo_ms": elapsed_ms,
+                "por_categoria": size,
+                "combinaciones": total_combinations,
+                "validas": stats["completas"],
+                "nodos_con_poda": stats["nodos"],
+                "podados_reglas": stats["podados_reglas"],
+                "podados_presupuesto": stats["podados_presupuesto"],
+                "ms_con_poda": ms_con_poda,
+                "ms_sin_poda": ms_sin_poda,
+                "ahorro": ahorro,
+                "mismo_resultado": coinciden,
             }
         )
     return rows

@@ -22,6 +22,19 @@ ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_SIZE = 200
 
 
+def random_selections(subject: ExpertEngine, seed: int, size: int = SAMPLE_SIZE) -> list[dict[str, str]]:
+    """Configuraciones completas al azar, sin construir el producto cartesiano.
+
+    Con 57 componentes el espacio tiene 4.500.000 combinaciones: materializarlo
+    para tomar una muestra gastaria cientos de megas para nada.
+    """
+    rng = Random(seed)
+    return [
+        {category: rng.choice(subject.components[category])["id"] for category in CATEGORIES}
+        for _ in range(size)
+    ]
+
+
 @pytest.fixture(scope="module")
 def engine() -> ExpertEngine:
     return ExpertEngine(ROOT / "data" / "components.json")
@@ -52,12 +65,8 @@ def test_required_wattage_matches_prolog(engine: ExpertEngine, bridge: PrologBri
 
 
 def test_full_configuration_verdicts_match(engine: ExpertEngine, bridge: PrologBridge):
-    combinations = list(product(*(engine.components[category] for category in CATEGORIES)))
-    sample = Random(0).sample(combinations, min(SAMPLE_SIZE, len(combinations)))
-
     disagreements = []
-    for combo in sample:
-        selection = {category: item["id"] for category, item in zip(CATEGORIES, combo)}
+    for selection in random_selections(engine, seed=0):
         python_says = engine.is_compatible(selection)
 
         goal = "configuracion_valida({})".format(
@@ -70,7 +79,7 @@ def test_full_configuration_verdicts_match(engine: ExpertEngine, bridge: PrologB
             disagreements.append((selection, python_says, prolog_says))
 
     assert not disagreements, (
-        f"{len(disagreements)} de {len(sample)} configuraciones discrepan. "
+        f"{len(disagreements)} de {SAMPLE_SIZE} configuraciones discrepan. "
         f"Primera: {disagreements[0]}"
     )
 
@@ -94,14 +103,10 @@ def test_checks_routed_through_prolog_agree_with_python(bridge: PrologBridge):
     subject = ExpertEngine(ROOT / "data" / "components.json")
     assert subject.reasoner == "Python"
 
-    combinations = list(product(*(subject.components[category] for category in CATEGORIES)))
-    sample = Random(1).sample(combinations, min(SAMPLE_SIZE, len(combinations)))
-
     partial_categories = ["cpu", "motherboard", "psu", "case"]
     disagreements = []
 
-    for combo in sample:
-        full = {category: item["id"] for category, item in zip(CATEGORIES, combo)}
+    for full in random_selections(subject, seed=1):
         partial = {category: full[category] for category in partial_categories}
 
         for selection in (full, partial):

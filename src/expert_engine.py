@@ -9,6 +9,13 @@ from typing import Any
 
 
 CATEGORIES = ["cpu", "motherboard", "ram", "gpu", "storage", "psu", "case", "cooler"]
+
+# Orden en el que la busqueda con poda asigna categorias. Sigue el grafo de
+# dependencias del TP: primero lo que mas restringe (el socket del CPU condiciona
+# motherboard y cooler; la motherboard condiciona RAM y storage), y al final la
+# fuente, que depende del consumo de CPU y GPU. Cuanto antes se aplique una
+# restriccion, mas grande es el subarbol que se descarta.
+SEARCH_ORDER = ["cpu", "motherboard", "ram", "storage", "case", "cooler", "gpu", "psu"]
 CATEGORY_LABELS = {
     "cpu": "CPU",
     "motherboard": "Motherboard",
@@ -91,12 +98,24 @@ class ExpertEngine:
             data = json.load(file)
         for category in CATEGORIES:
             data.setdefault(category, [])
+        self._index = {
+            category: {item["id"]: item for item in items}
+            for category, items in data.items()
+        }
         return data
+
+    def reindex(self) -> None:
+        """Rehace el indice por id. Hay que llamarlo despues de editar la base."""
+        self._index = {
+            category: {item["id"]: item for item in items}
+            for category, items in self.components.items()
+        }
 
     def save_components(self) -> None:
         self.data_path.parent.mkdir(parents=True, exist_ok=True)
         with self.data_path.open("w", encoding="utf-8") as file:
             json.dump(self.components, file, indent=2, ensure_ascii=False)
+        self.reindex()
 
     def reload(self) -> None:
         self.components = self.load_components()
@@ -104,7 +123,7 @@ class ExpertEngine:
     def by_id(self, category: str, component_id: str | None) -> dict[str, Any] | None:
         if not component_id:
             return None
-        return next((item for item in self.components.get(category, []) if item["id"] == component_id), None)
+        return self._index.get(category, {}).get(component_id)
 
     def option_labels(self, category: str, selection: dict[str, str | None] | None = None) -> list[str]:
         options = self.compatible_options(category, selection or {})
@@ -282,6 +301,30 @@ class ExpertEngine:
                 checks.append(self._adequacy_check(False, f'para {use_case} conviene seleccionar una GPU dedicada.'))
         return checks
 
+    def adequacy_penalty(self, selection: dict[str, str | None], use_case: str) -> int:
+        """Penalizacion por adecuacion, sin construir los mensajes de texto.
+
+        Da lo mismo que contar los checks fallidos de `adequacy`, pero se usa
+        dentro de la busqueda: con millones de hojas, formatear un f-string por
+        componente domina el tiempo total. La equivalencia esta testeada.
+        """
+        profile = USE_PROFILES.get(use_case, USE_PROFILES["Uso general"])
+        cpu = self.by_id("cpu", selection.get("cpu"))
+        gpu = self.by_id("gpu", selection.get("gpu"))
+        ram = self.by_id("ram", selection.get("ram"))
+        storage = self.by_id("storage", selection.get("storage"))
+
+        failures = 0
+        if cpu and cpu.get("productivity_score", cpu.get("score", 0)) < profile["cpu"]:
+            failures += 1
+        if ram and ram["capacity_gb"] < profile["ram"]:
+            failures += 1
+        if storage and storage["capacity_gb"] < profile["storage"]:
+            failures += 1
+        if profile["gpu"] > 0 and (gpu is None or gpu["score"] < profile["gpu"]):
+            failures += 1
+        return failures * 80
+
     def missing_categories(self, selection: dict[str, str | None]) -> list[str]:
         return [category for category in CATEGORIES if not selection.get(category)]
 
@@ -328,31 +371,108 @@ class ExpertEngine:
             + storage.get("speed_score", 0) * weights.get("storage", 1)
         )
 
+    def search_configurations(
+        self,
+        pools: dict[str, list[dict[str, Any]]],
+        max_budget: int,
+        on_complete: Any = None,
+    ) -> dict[str, int]:
+        """Backtracking sobre el espacio de configuraciones, con poda.
+
+        Recorre las categorias en SEARCH_ORDER y descarta una rama entera apenas
+        la seleccion parcial viola una regla o no puede entrar en el presupuesto
+        ni eligiendo lo mas barato en lo que falta. `on_complete` se llama con
+        cada configuracion completa, compatible y dentro del presupuesto.
+
+        Devuelve las metricas que alimentan el experimento de complejidad.
+        """
+        order = [category for category in SEARCH_ORDER if pools.get(category)]
+        # cheapest_rest[i] = suma de los precios minimos desde la categoria i.
+        cheapest_rest = [0] * (len(order) + 1)
+        for index in range(len(order) - 1, -1, -1):
+            cheapest = min((int(item.get("price", 0)) for item in pools[order[index]]), default=0)
+            cheapest_rest[index] = cheapest_rest[index + 1] + cheapest
+
+        stats = {"nodos": 0, "podados_presupuesto": 0, "podados_reglas": 0, "completas": 0}
+        selection: dict[str, str | None] = {}
+
+        def descend(index: int, cost: int) -> None:
+            if index == len(order):
+                stats["completas"] += 1
+                if on_complete is not None:
+                    on_complete(dict(selection), cost)
+                return
+
+            category = order[index]
+            for item in pools[category]:
+                stats["nodos"] += 1
+                price = int(item.get("price", 0))
+                if max_budget > 0 and cost + price + cheapest_rest[index + 1] > max_budget:
+                    stats["podados_presupuesto"] += 1
+                    continue
+                selection[category] = item["id"]
+                # Solo las reglas que involucran a la categoria recien asignada:
+                # los pares anteriores ya fueron validados al bajar.
+                if all(check.ok for check in self.compatibility_checks(selection, focus=category, use_prolog=False)):
+                    descend(index + 1, cost + price)
+                else:
+                    stats["podados_reglas"] += 1
+                del selection[category]
+
+        descend(0, 0)
+        return stats
+
     def recommend_build(self, use_case: str, max_budget: int) -> tuple[dict[str, str | None], str]:
+        """Mejor configuracion posible dentro del presupuesto.
+
+        Usa la busqueda con poda. La version que enumera todo el espacio esta en
+        `brute_force_build`, y las dos se comparan en el experimento de complejidad.
+        """
+        best: dict[str, Any] = {"selection": {}, "score": -1.0}
+
+        def evaluate(selection: dict[str, str | None], _cost: int) -> None:
+            score = self.score_config(selection, use_case) - self.adequacy_penalty(selection, use_case)
+            if score > best["score"]:
+                best["score"] = score
+                best["selection"] = selection
+
+        stats = self.search_configurations(self.components, max_budget, evaluate)
+        podados = stats["podados_reglas"] + stats["podados_presupuesto"]
+
+        if not best["selection"]:
+            return {}, (
+                f"No encontre una configuracion completa dentro de ${max_budget}. "
+                f"Se exploraron {stats['nodos']:,} nodos y se podaron {podados:,} ramas."
+            )
+        return best["selection"], (
+            f"Recomendacion generada: {stats['completas']:,} configuraciones validas, "
+            f"{stats['nodos']:,} nodos explorados y {podados:,} ramas podadas "
+            f"({stats['podados_reglas']:,} por reglas, {stats['podados_presupuesto']:,} por presupuesto)."
+        )
+
+    def brute_force_build(self, use_case: str, max_budget: int) -> tuple[dict[str, str | None], int]:
+        """Misma busqueda, enumerando el producto cartesiano completo.
+
+        Existe para el experimento de complejidad: es la referencia contra la que
+        se mide cuanto ahorra la poda. No la usa la interfaz.
+        """
         best_selection: dict[str, str | None] = {}
         best_score = -1.0
-        categories = [self.components[category] for category in CATEGORIES]
         evaluated = 0
-        compatible = 0
 
-        for combo in product(*categories):
+        for combo in product(*(self.components[category] for category in CATEGORIES)):
             selection = {category: item["id"] for category, item in zip(CATEGORIES, combo)}
             evaluated += 1
             if self.total_cost(selection) > max_budget:
                 continue
-            # 20736 combinaciones x 9 reglas serian ~180k consultas a Prolog.
             if not self.is_compatible(selection, use_prolog=False):
                 continue
-            compatible += 1
-            adequacy_penalty = sum(80 for check in self.adequacy(selection, use_case) if not check.ok)
-            score = self.score_config(selection, use_case) - adequacy_penalty
+            score = self.score_config(selection, use_case) - self.adequacy_penalty(selection, use_case)
             if score > best_score:
                 best_score = score
                 best_selection = selection
 
-        if not best_selection:
-            return {}, f"No encontre una configuracion completa dentro de ${max_budget}. Se evaluaron {evaluated} combinaciones."
-        return best_selection, f"Recomendacion generada: {compatible} configuraciones compatibles dentro del presupuesto, {evaluated} combinaciones evaluadas."
+        return best_selection, evaluated
 
     def summary(self, selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int) -> str:
         lines = [f"Uso: {use_case}", self.budget_status(selection, min_budget, max_budget), ""]

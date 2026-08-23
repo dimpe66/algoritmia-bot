@@ -1,6 +1,34 @@
 {
   "cpu": [
     {
+      "id": "i3_12100f",
+      "brand": "Intel",
+      "model": "Core i3-12100F",
+      "price": 95,
+      "socket": "LGA1700",
+      "cores": 4,
+      "threads": 8,
+      "tdp": 58,
+      "score": 82,
+      "gaming_score": 88,
+      "productivity_score": 76,
+      "integrated_gpu": false
+    },
+    {
+      "id": "i5_11400",
+      "brand": "Intel",
+      "model": "Core i5-11400",
+      "price": 120,
+      "socket": "LGA1200",
+      "cores": 6,
+      "threads": 12,
+      "tdp": 65,
+      "score": 96,
+      "gaming_score": 92,
+      "productivity_score": 94,
+      "integrated_gpu": true
+    },
+    {
       "id": "ryzen_5_5600",
       "brand": "AMD",
       "model": "Ryzen 5 5600",
@@ -13,20 +41,6 @@
       "gaming_score": 105,
       "productivity_score": 98,
       "integrated_gpu": false
-    },
-    {
-      "id": "ryzen_7_7700",
-      "brand": "AMD",
-      "model": "Ryzen 7 7700",
-      "price": 310,
-      "socket": "AM5",
-      "cores": 8,
-      "threads": 16,
-      "tdp": 65,
-      "score": 168,
-      "gaming_score": 158,
-      "productivity_score": 172,
-      "integrated_gpu": true
     },
     {
       "id": "i5_12400f",
@@ -43,6 +57,48 @@
       "integrated_gpu": false
     },
     {
+      "id": "ryzen_7_5700x",
+      "brand": "AMD",
+      "model": "Ryzen 7 5700X",
+      "price": 165,
+      "socket": "AM4",
+      "cores": 8,
+      "threads": 16,
+      "tdp": 65,
+      "score": 132,
+      "gaming_score": 124,
+      "productivity_score": 138,
+      "integrated_gpu": false
+    },
+    {
+      "id": "ryzen_5_7600",
+      "brand": "AMD",
+      "model": "Ryzen 5 7600",
+      "price": 210,
+      "socket": "AM5",
+      "cores": 6,
+      "threads": 12,
+      "tdp": 65,
+      "score": 138,
+      "gaming_score": 145,
+      "productivity_score": 132,
+      "integrated_gpu": true
+    },
+    {
+      "id": "ryzen_7_7700",
+      "brand": "AMD",
+      "model": "Ryzen 7 7700",
+      "price": 310,
+      "socket": "AM5",
+      "cores": 8,
+      "threads": 16,
+      "tdp": 65,
+      "score": 168,
+      "gaming_score": 158,
+      "productivity_score": 172,
+      "integrated_gpu": true
+    },
+    {
       "id": "i7_13700",
       "brand": "Intel",
       "model": "Core i7-13700",
@@ -55,9 +111,84 @@
       "gaming_score": 176,
       "productivity_score": 220,
       "integrated_gpu": true
+    },
+    {
+      "id": "ryzen_9_7900x",
+      "brand": "AMD",
+      "model": "Ryzen 9 7900X",
+      "price": 410,
+      "socket": "AM5",
+      "cores": 12,
+      "threads": 24,
+      "tdp": 170,
+      "score": 235,
+      "gaming_score": 178,
+      "productivity_score": 248,
+      "integrated_gpu": true
+    },
+    {
+      "id": "i9_13900k",
+      "brand": "Intel",
+      "model": "Core i9-13900K",
+      "price": 530,
+      "socket": "LGA1700",
+      "cores": 24,
+      "threads": 32,
+      "tdp": 253,
+      "score": 268,
+      "gaming_score": 205,
+      "productivity_score": 285,
+      "integrated_gpu": true
     }
   ],
   "motherboard": [
+    {
+      "id": "asrock_a520m",
+      "brand": "ASRock",
+      "model": "A520M-HDV",
+      "price": 68,
+      "socket": "AM4",
+      "ram_type": "DDR4",
+      "max_ram_gb": 64,
+      "form_factor": "mATX",
+      "pcie": "3.0",
+      "m2_slots": 1,
+      "storage_interfaces": [
+        "SATA"
+      ]
+    },
+    {
+      "id": "asus_h610m",
+      "brand": "ASUS",
+      "model": "Prime H610M-K DDR4",
+      "price": 88,
+      "socket": "LGA1700",
+      "ram_type": "DDR4",
+      "max_ram_gb": 64,
+      "form_factor": "mATX",
+      "pcie": "4.0",
+      "m2_slots": 1,
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
+    },
+    {
+      "id": "msi_b560",
+      "brand": "MSI",
+      "model": "B560-A PRO",
+      "price": 105,
+      "socket": "LGA1200",
+      "ram_type": "DDR4",
+      "max_ram_gb": 128,
+      "form_factor": "ATX",
+      "pcie": "4.0",
+      "m2_slots": 2,
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
+    },
     {
       "id": "asus_b550m",
       "brand": "ASUS",
@@ -69,20 +200,10 @@
       "form_factor": "mATX",
       "pcie": "4.0",
       "m2_slots": 2,
-      "storage_interfaces": ["NVMe", "SATA"]
-    },
-    {
-      "id": "msi_b650",
-      "brand": "MSI",
-      "model": "B650 Gaming Plus WiFi",
-      "price": 185,
-      "socket": "AM5",
-      "ram_type": "DDR5",
-      "max_ram_gb": 192,
-      "form_factor": "ATX",
-      "pcie": "4.0",
-      "m2_slots": 2,
-      "storage_interfaces": ["NVMe", "SATA"]
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
     },
     {
       "id": "gigabyte_b760m",
@@ -95,7 +216,57 @@
       "form_factor": "mATX",
       "pcie": "4.0",
       "m2_slots": 2,
-      "storage_interfaces": ["NVMe", "SATA"]
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
+    },
+    {
+      "id": "msi_b650",
+      "brand": "MSI",
+      "model": "B650 Gaming Plus WiFi",
+      "price": 185,
+      "socket": "AM5",
+      "ram_type": "DDR5",
+      "max_ram_gb": 192,
+      "form_factor": "ATX",
+      "pcie": "4.0",
+      "m2_slots": 2,
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
+    },
+    {
+      "id": "msi_b760_ddr5",
+      "brand": "MSI",
+      "model": "B760 Tomahawk DDR5",
+      "price": 195,
+      "socket": "LGA1700",
+      "ram_type": "DDR5",
+      "max_ram_gb": 192,
+      "form_factor": "ATX",
+      "pcie": "5.0",
+      "m2_slots": 4,
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
+    },
+    {
+      "id": "asus_b650m_itx",
+      "brand": "ASUS",
+      "model": "ROG Strix B650E-I ITX",
+      "price": 245,
+      "socket": "AM5",
+      "ram_type": "DDR5",
+      "max_ram_gb": 96,
+      "form_factor": "ITX",
+      "pcie": "5.0",
+      "m2_slots": 2,
+      "storage_interfaces": [
+        "NVMe"
+      ]
     },
     {
       "id": "asus_z790",
@@ -108,10 +279,40 @@
       "form_factor": "ATX",
       "pcie": "5.0",
       "m2_slots": 4,
-      "storage_interfaces": ["NVMe", "SATA"]
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
+    },
+    {
+      "id": "gigabyte_x670",
+      "brand": "Gigabyte",
+      "model": "X670 AORUS Elite",
+      "price": 285,
+      "socket": "AM5",
+      "ram_type": "DDR5",
+      "max_ram_gb": 192,
+      "form_factor": "ATX",
+      "pcie": "5.0",
+      "m2_slots": 4,
+      "storage_interfaces": [
+        "NVMe",
+        "SATA"
+      ]
     }
   ],
   "ram": [
+    {
+      "id": "patriot_8_ddr4",
+      "brand": "Patriot",
+      "model": "Signature 8GB DDR4 2666",
+      "price": 22,
+      "ram_type": "DDR4",
+      "capacity_gb": 8,
+      "speed_mhz": 2666,
+      "modules": 1,
+      "score": 38
+    },
     {
       "id": "kingston_16_ddr4",
       "brand": "Kingston",
@@ -122,17 +323,6 @@
       "speed_mhz": 3200,
       "modules": 2,
       "score": 72
-    },
-    {
-      "id": "corsair_32_ddr4",
-      "brand": "Corsair",
-      "model": "Vengeance LPX 32GB DDR4 3600",
-      "price": 78,
-      "ram_type": "DDR4",
-      "capacity_gb": 32,
-      "speed_mhz": 3600,
-      "modules": 2,
-      "score": 92
     },
     {
       "id": "kingston_16_ddr5",
@@ -146,6 +336,17 @@
       "score": 95
     },
     {
+      "id": "corsair_32_ddr4",
+      "brand": "Corsair",
+      "model": "Vengeance LPX 32GB DDR4 3600",
+      "price": 78,
+      "ram_type": "DDR4",
+      "capacity_gb": 32,
+      "speed_mhz": 3600,
+      "modules": 2,
+      "score": 92
+    },
+    {
       "id": "gskill_32_ddr5",
       "brand": "G.Skill",
       "model": "Ripjaws S5 32GB DDR5 6000",
@@ -155,9 +356,32 @@
       "speed_mhz": 6000,
       "modules": 2,
       "score": 118
+    },
+    {
+      "id": "teamgroup_128_ddr5",
+      "brand": "TeamGroup",
+      "model": "T-Create 128GB DDR5 5600",
+      "price": 420,
+      "ram_type": "DDR5",
+      "capacity_gb": 128,
+      "speed_mhz": 5600,
+      "modules": 4,
+      "score": 168
     }
   ],
   "gpu": [
+    {
+      "id": "gt_1030",
+      "brand": "NVIDIA",
+      "model": "GeForce GT 1030 2GB",
+      "price": 85,
+      "vram_gb": 2,
+      "score": 28,
+      "tdp": 30,
+      "length_mm": 150,
+      "pcie": "3.0",
+      "power_connector": "none"
+    },
     {
       "id": "gtx_1650",
       "brand": "NVIDIA",
@@ -179,6 +403,30 @@
       "score": 118,
       "tdp": 132,
       "length_mm": 240,
+      "pcie": "4.0",
+      "power_connector": "8pin"
+    },
+    {
+      "id": "rtx_3050",
+      "brand": "NVIDIA",
+      "model": "GeForce RTX 3050 8GB",
+      "price": 220,
+      "vram_gb": 8,
+      "score": 95,
+      "tdp": 130,
+      "length_mm": 200,
+      "pcie": "4.0",
+      "power_connector": "8pin"
+    },
+    {
+      "id": "rx_7600",
+      "brand": "AMD",
+      "model": "Radeon RX 7600 8GB",
+      "price": 260,
+      "vram_gb": 8,
+      "score": 128,
+      "tdp": 165,
+      "length_mm": 205,
       "pcie": "4.0",
       "power_connector": "8pin"
     },
@@ -205,18 +453,64 @@
       "length_mm": 305,
       "pcie": "4.0",
       "power_connector": "12vhpwr"
+    },
+    {
+      "id": "rx_7900_xt",
+      "brand": "AMD",
+      "model": "Radeon RX 7900 XT 20GB",
+      "price": 700,
+      "vram_gb": 20,
+      "score": 290,
+      "tdp": 315,
+      "length_mm": 340,
+      "pcie": "4.0",
+      "power_connector": "8pin"
+    },
+    {
+      "id": "rtx_4070_ti_super",
+      "brand": "NVIDIA",
+      "model": "GeForce RTX 4070 Ti Super 16GB",
+      "price": 790,
+      "vram_gb": 16,
+      "score": 248,
+      "tdp": 285,
+      "length_mm": 336,
+      "pcie": "4.0",
+      "power_connector": "12vhpwr"
+    },
+    {
+      "id": "rtx_4090",
+      "brand": "NVIDIA",
+      "model": "GeForce RTX 4090 24GB",
+      "price": 1750,
+      "vram_gb": 24,
+      "score": 380,
+      "tdp": 450,
+      "length_mm": 358,
+      "pcie": "4.0",
+      "power_connector": "12vhpwr"
     }
   ],
   "storage": [
     {
-      "id": "wd_blue_1tb_sata",
-      "brand": "Western Digital",
-      "model": "Blue 1TB SATA SSD",
-      "price": 65,
-      "storage_type": "SATA SSD",
+      "id": "crucial_p3_500gb",
+      "brand": "Crucial",
+      "model": "P3 500GB NVMe",
+      "price": 42,
+      "storage_type": "NVMe SSD",
+      "interface": "NVMe",
+      "capacity_gb": 500,
+      "speed_score": 90
+    },
+    {
+      "id": "seagate_2tb_hdd",
+      "brand": "Seagate",
+      "model": "BarraCuda 2TB HDD",
+      "price": 55,
+      "storage_type": "HDD",
       "interface": "SATA",
-      "capacity_gb": 1000,
-      "speed_score": 65
+      "capacity_gb": 2000,
+      "speed_score": 15
     },
     {
       "id": "kingston_nv2_1tb",
@@ -227,6 +521,16 @@
       "interface": "NVMe",
       "capacity_gb": 1000,
       "speed_score": 110
+    },
+    {
+      "id": "wd_blue_1tb_sata",
+      "brand": "Western Digital",
+      "model": "Blue 1TB SATA SSD",
+      "price": 65,
+      "storage_type": "SATA SSD",
+      "interface": "SATA",
+      "capacity_gb": 1000,
+      "speed_score": 65
     },
     {
       "id": "samsung_980_2tb",
@@ -241,6 +545,20 @@
   ],
   "psu": [
     {
+      "id": "gigabyte_450w",
+      "brand": "Gigabyte",
+      "model": "P450B 80+ Bronze",
+      "price": 40,
+      "wattage": 450,
+      "certification": "80+ Bronze",
+      "form_factor": "ATX",
+      "gpu_connectors": [
+        "none",
+        "6pin",
+        "8pin"
+      ]
+    },
+    {
       "id": "evga_500w",
       "brand": "EVGA",
       "model": "500 W1 80+ White",
@@ -248,7 +566,11 @@
       "wattage": 500,
       "certification": "80+ White",
       "form_factor": "ATX",
-      "gpu_connectors": ["none", "6pin", "8pin"]
+      "gpu_connectors": [
+        "none",
+        "6pin",
+        "8pin"
+      ]
     },
     {
       "id": "corsair_650w",
@@ -258,7 +580,11 @@
       "wattage": 650,
       "certification": "80+ Bronze",
       "form_factor": "ATX",
-      "gpu_connectors": ["none", "6pin", "8pin"]
+      "gpu_connectors": [
+        "none",
+        "6pin",
+        "8pin"
+      ]
     },
     {
       "id": "seasonic_750w",
@@ -268,7 +594,42 @@
       "wattage": 750,
       "certification": "80+ Gold",
       "form_factor": "ATX",
-      "gpu_connectors": ["none", "6pin", "8pin", "12vhpwr"]
+      "gpu_connectors": [
+        "none",
+        "6pin",
+        "8pin",
+        "12vhpwr"
+      ]
+    },
+    {
+      "id": "corsair_sf750",
+      "brand": "Corsair",
+      "model": "SF750 80+ Platinum",
+      "price": 130,
+      "wattage": 750,
+      "certification": "80+ Platinum",
+      "form_factor": "SFX",
+      "gpu_connectors": [
+        "none",
+        "6pin",
+        "8pin",
+        "12vhpwr"
+      ]
+    },
+    {
+      "id": "thermaltake_850w",
+      "brand": "Thermaltake",
+      "model": "Toughpower GF3 850W",
+      "price": 135,
+      "wattage": 850,
+      "certification": "80+ Gold",
+      "form_factor": "ATX",
+      "gpu_connectors": [
+        "none",
+        "6pin",
+        "8pin",
+        "12vhpwr"
+      ]
     }
   ],
   "case": [
@@ -277,30 +638,76 @@
       "brand": "Cooler Master",
       "model": "MasterBox Q300L",
       "price": 55,
-      "supported_motherboards": ["mATX", "ITX"],
+      "supported_motherboards": [
+        "mATX",
+        "ITX"
+      ],
       "max_gpu_length_mm": 360,
       "max_cooler_height_mm": 159,
-      "psu_form_factors": ["ATX"]
-    },
-    {
-      "id": "nzxt_h5_flow",
-      "brand": "NZXT",
-      "model": "H5 Flow",
-      "price": 95,
-      "supported_motherboards": ["ATX", "mATX", "ITX"],
-      "max_gpu_length_mm": 365,
-      "max_cooler_height_mm": 165,
-      "psu_form_factors": ["ATX"]
+      "psu_form_factors": [
+        "ATX"
+      ]
     },
     {
       "id": "compact_itx",
       "brand": "SilverStone",
       "model": "Compact ITX",
       "price": 88,
-      "supported_motherboards": ["ITX"],
+      "supported_motherboards": [
+        "ITX"
+      ],
       "max_gpu_length_mm": 210,
       "max_cooler_height_mm": 70,
-      "psu_form_factors": ["SFX"]
+      "psu_form_factors": [
+        "SFX"
+      ]
+    },
+    {
+      "id": "nzxt_h5_flow",
+      "brand": "NZXT",
+      "model": "H5 Flow",
+      "price": 95,
+      "supported_motherboards": [
+        "ATX",
+        "mATX",
+        "ITX"
+      ],
+      "max_gpu_length_mm": 365,
+      "max_cooler_height_mm": 165,
+      "psu_form_factors": [
+        "ATX"
+      ]
+    },
+    {
+      "id": "lian_li_o11",
+      "brand": "Lian Li",
+      "model": "O11 Dynamic Mini",
+      "price": 145,
+      "supported_motherboards": [
+        "ATX",
+        "mATX",
+        "ITX"
+      ],
+      "max_gpu_length_mm": 420,
+      "max_cooler_height_mm": 167,
+      "psu_form_factors": [
+        "ATX",
+        "SFX"
+      ]
+    },
+    {
+      "id": "fractal_ridge_itx",
+      "brand": "Fractal Design",
+      "model": "Ridge ITX",
+      "price": 150,
+      "supported_motherboards": [
+        "ITX"
+      ],
+      "max_gpu_length_mm": 335,
+      "max_cooler_height_mm": 70,
+      "psu_form_factors": [
+        "SFX"
+      ]
     }
   ],
   "cooler": [
@@ -309,16 +716,37 @@
       "brand": "AMD",
       "model": "Wraith Stock Cooler",
       "price": 0,
-      "supported_sockets": ["AM4", "AM5"],
+      "supported_sockets": [
+        "AM4",
+        "AM5"
+      ],
       "max_tdp": 95,
       "height_mm": 54
+    },
+    {
+      "id": "deepcool_ak400",
+      "brand": "DeepCool",
+      "model": "AK400",
+      "price": 35,
+      "supported_sockets": [
+        "AM4",
+        "AM5",
+        "LGA1700",
+        "LGA1200"
+      ],
+      "max_tdp": 220,
+      "height_mm": 155
     },
     {
       "id": "hyper_212",
       "brand": "Cooler Master",
       "model": "Hyper 212 Black",
       "price": 45,
-      "supported_sockets": ["AM4", "AM5", "LGA1700"],
+      "supported_sockets": [
+        "AM4",
+        "AM5",
+        "LGA1700"
+      ],
       "max_tdp": 180,
       "height_mm": 159
     },
@@ -327,9 +755,27 @@
       "brand": "Noctua",
       "model": "NH-U12S",
       "price": 80,
-      "supported_sockets": ["AM4", "AM5", "LGA1700"],
+      "supported_sockets": [
+        "AM4",
+        "AM5",
+        "LGA1700"
+      ],
       "max_tdp": 200,
       "height_mm": 158
+    },
+    {
+      "id": "arctic_lf2_240",
+      "brand": "Arctic",
+      "model": "Liquid Freezer II 240",
+      "price": 95,
+      "supported_sockets": [
+        "AM4",
+        "AM5",
+        "LGA1700",
+        "LGA1200"
+      ],
+      "max_tdp": 280,
+      "height_mm": 60
     }
   ]
 }

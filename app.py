@@ -918,7 +918,7 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             turing_button = gr.Button("Simular Maquina de Turing")
         turing_output = gr.Textbox(label="Traza de Turing", lines=8)
         with gr.Row():
-            experiment_size = gr.Slider(1, 4, value=3, step=1, label="Componentes por categoria")
+            experiment_size = gr.Slider(1, 5, value=4, step=1, label="Componentes por categoria")
             experiment_budget = gr.Number(value=1500, precision=0, label="Presupuesto")
             experiment_button = gr.Button("Medir complejidad")
         experiment_table = gr.Dataframe(label="Experimento")
