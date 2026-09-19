@@ -28,418 +28,766 @@ bridge = PrologBridge(
 bridge.connect()
 engine.attach_bridge(bridge)
 
+# Iconos de linea, dibujados como SVG en vez de glifos unicode: los glifos
+# (◆ ▧ ▦) tienen pesos distintos segun la fuente y se ven desparejos.
 CATEGORY_ICONS = {
-    "cpu": "◆",
-    "motherboard": "▧",
-    "ram": "▦",
-    "gpu": "◈",
-    "storage": "▰",
-    "psu": "⚡",
-    "case": "□",
-    "cooler": "❄",
+    "cpu": '<rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="3.5" y="3.5" width="17" height="17" rx="3"/>'
+           '<path d="M9 1.5V3.5M15 1.5V3.5M9 20.5V22.5M15 20.5V22.5M1.5 9H3.5M1.5 15H3.5M20.5 9H22.5M20.5 15H22.5"/>',
+    "motherboard": '<rect x="3" y="3" width="18" height="18" rx="2.5"/><rect x="6.5" y="6.5" width="6" height="6" rx="1"/>'
+                   '<path d="M16 7.5h3M16 11h3M7 16h10M7 18.5h6"/>',
+    "ram": '<rect x="2.5" y="7" width="19" height="8" rx="1.5"/>'
+           '<path d="M6 10v2.5M9.5 10v2.5M13 10v2.5M16.5 10v2.5M5.5 15v2.5M9.5 15v2.5M14 15v2.5M18 15v2.5"/>',
+    "gpu": '<rect x="2" y="6" width="20" height="11" rx="2.5"/><circle cx="9" cy="11.5" r="3.2"/>'
+           '<path d="M15.5 9.5h3.5M15.5 13h3.5M5.5 17v3M18 17v3"/>',
+    "storage": '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1"/>',
+    "psu": '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="8" cy="12" r="3.4"/>'
+           '<path d="M15.2 9l-1.7 3.4h2.7L14.6 15.5"/>',
+    "case": '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 6h7M8.5 8.8h7"/><circle cx="12" cy="15" r="3.2"/>',
+    "cooler": '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="1.6"/>'
+              '<path d="M12 10.4c0-2.8.9-4.6 2.7-4.6s1.8 2.8-2.7 4.6M13.6 12c2.8 0 4.6.9 4.6 2.7s-2.8 1.8-4.6-2.7'
+              'M12 13.6c0 2.8-.9 4.6-2.7 4.6s-1.8-2.8 2.7-4.6M10.4 12c-2.8 0-4.6-.9-4.6-2.7s2.8-1.8 4.6 2.7"/>',
 }
 
+# El motivo de cada paso. Antes se mostraba el de `next_step`, que es el del paso
+# *recomendado*: parado en CPU se leia la explicacion de la motherboard.
+STEP_REASONS = {
+    "cpu": "Define el socket, y con eso condiciona motherboard, cooler y consumo total.",
+    "motherboard": "Tiene que compartir socket con el CPU. Ademas determina el tipo de RAM y las interfaces de disco.",
+    "ram": "El tipo DDR y la capacidad maxima los impone la motherboard.",
+    "gpu": "Define el rendimiento grafico, y su consumo y largo condicionan fuente y gabinete.",
+    "storage": "Se valida contra las interfaces (NVMe / SATA) que expone la motherboard.",
+    "psu": "La potencia depende del consumo de CPU y GPU; el conector, del modelo de GPU.",
+    "case": "Tiene que aceptar el formato de la motherboard, el largo de la GPU y la altura del cooler.",
+    "cooler": "Debe soportar el socket y el TDP del CPU, y entrar en la altura del gabinete.",
+}
+
+
+def icon(category: str, size: int = 22) -> str:
+    """Icono de categoria como SVG inline, heredando el color del contenedor."""
+    return (
+        f'<svg class="ico" viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" '
+        f'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" '
+        f'aria-hidden="true">{CATEGORY_ICONS[category]}</svg>'
+    )
+
+
+def status_icon(kind: str) -> str:
+    """Marca de estado: check, cruz o admiracion, dibujadas y no tipografiadas."""
+    paths = {
+        "ok": '<path d="M4.5 8.6l2.7 2.7 4.8-5.2"/>',
+        "bad": '<path d="M5 5l6 6M11 5l-6 6"/>',
+        "warn": '<path d="M8 4v5"/><circle cx="8" cy="11.6" r=".9" fill="currentColor" stroke="none"/>',
+        "info": '<circle cx="8" cy="4.6" r=".9" fill="currentColor" stroke="none"/><path d="M8 7.4v4.6"/>',
+    }
+    return (
+        f'<svg class="tick" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" '
+        f'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        f'{paths.get(kind, paths["info"])}</svg>'
+    )
+
+
 APP_CSS = """
+/* ===========================================================================
+   Sistema experto de PCs — hoja de estilos
+   Tokens -> layout -> componentes -> animaciones. Todo lo que dice !important
+   es para ganarle a un estilo de Gradio, no por costumbre.
+   =========================================================================== */
+
 :root {
-  --bg: #eef3f8;
-  --panel: #ffffff;
-  --panel-soft: #f8fbff;
-  --ink: #172033;
-  --muted: #667085;
-  --line: #d7e0ea;
-  --teal: #087f8c;
-  --blue: #255ee8;
-  --amber: #b7791f;
-  --red: #b42318;
-  --green: #16794c;
-  --shadow: 0 18px 50px rgba(31, 45, 61, .10);
+  /* superficies */
+  --bg: #eef2f8;
+  --bg-tint-a: rgba(58, 106, 240, .10);
+  --bg-tint-b: rgba(12, 148, 136, .10);
+  --surface: #ffffff;
+  --surface-2: #f7f9fd;
+  --surface-3: #eef2f8;
+
+  /* texto */
+  --ink: #141b2d;
+  --ink-2: #3d4861;
+  --muted: #6b7690;
+
+  /* lineas */
+  --line: #dde4ee;
+  --line-strong: #c6d0e0;
+
+  /* acentos */
+  --accent: #3358e0;
+  --accent-soft: #eaefff;
+  --accent-ink: #21409c;
+  --teal: #0c8f86;
+
+  /* semanticos */
+  --ok: #12764c;
+  --ok-soft: #eefaf3;
+  --ok-line: #9cd8ba;
+  --warn: #9a6a12;
+  --warn-soft: #fff9ec;
+  --warn-line: #eccd8d;
+  --bad: #b3261e;
+  --bad-soft: #fff4f3;
+  --bad-line: #f0aaa4;
+
+  /* forma */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+
+  /* profundidad */
+  --sh-1: 0 1px 2px rgba(20, 27, 45, .05), 0 1px 3px rgba(20, 27, 45, .04);
+  --sh-2: 0 2px 4px rgba(20, 27, 45, .04), 0 6px 16px rgba(20, 27, 45, .07);
+  --sh-3: 0 10px 30px rgba(20, 27, 45, .10), 0 2px 6px rgba(20, 27, 45, .05);
+  --sh-accent: 0 6px 20px rgba(51, 88, 224, .22);
+
+  /* movimiento */
+  --ease: cubic-bezier(.22, .68, .3, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --fast: .16s;
+  --mid: .3s;
+  --slow: .55s;
+
+  --shell: 1380px;
 }
-body {
-  background: var(--bg) !important;
+
+/* Gradio puede poner .dark si el sistema esta en oscuro. Solo se redefinen
+   tokens: ninguna regla de abajo depende del modo. */
+.dark {
+  --bg: #0e1320;
+  --bg-tint-a: rgba(80, 124, 255, .14);
+  --bg-tint-b: rgba(12, 172, 158, .12);
+  --surface: #161d2e;
+  --surface-2: #1b2334;
+  --surface-3: #212a3d;
+  --ink: #eaeffb;
+  --ink-2: #c3cde0;
+  --muted: #8e9ab4;
+  --line: #2a3448;
+  --line-strong: #3a4761;
+  --accent: #7d9bff;
+  --accent-soft: #1e2947;
+  --accent-ink: #b9c9ff;
+  --teal: #4fd6c6;
+  --ok: #6bdaa6;
+  --ok-soft: #14291f;
+  --ok-line: #2c5d43;
+  --warn: #f0c274;
+  --warn-soft: #2a2213;
+  --warn-line: #5f4c23;
+  --bad: #ff9a92;
+  --bad-soft: #2c1715;
+  --bad-line: #663230;
+  --sh-1: 0 1px 2px rgba(0, 0, 0, .3);
+  --sh-2: 0 2px 4px rgba(0, 0, 0, .25), 0 6px 16px rgba(0, 0, 0, .3);
+  --sh-3: 0 10px 30px rgba(0, 0, 0, .4);
 }
+
+/* ------------------------------------------- puente con el tema de gradio --- */
+/* Gradio expone su paleta como custom properties. Reasignarlas es mucho mas
+   limpio que perseguir cada componente con !important, y ademas hace que sus
+   widgets nativos sigan el modo claro/oscuro de arriba sin nada extra. */
+.gradio-container {
+  --body-background-fill: transparent;
+  --background-fill-primary: var(--surface);
+  --background-fill-secondary: var(--surface-2);
+  --block-background-fill: var(--surface);
+  --block-border-color: var(--line);
+  --block-radius: var(--r-lg);
+  --block-shadow: var(--sh-1);
+  --panel-background-fill: var(--surface);
+  --border-color-primary: var(--line);
+  --border-color-accent: var(--accent);
+
+  --input-background-fill: var(--surface-2);
+  --input-border-color: var(--line);
+  --input-radius: var(--r-sm);
+
+  --button-primary-background-fill: var(--accent);
+  --button-primary-text-color: #ffffff;
+  --button-secondary-background-fill: var(--surface-2);
+  --button-secondary-text-color: var(--ink-2);
+  --button-large-radius: var(--r-md);
+  --button-small-radius: var(--r-md);
+
+  --table-odd-background-fill: var(--surface);
+  --table-even-background-fill: var(--surface-2);
+  --table-border-color: var(--line);
+
+  --body-text-color: var(--ink);
+  --body-text-color-subdued: var(--muted);
+  --link-text-color: var(--accent);
+  --accordion-text-color: var(--ink);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+
+  /* La etiqueta de cada componente venia como pildora azul solida. Gradio usa
+     dos familias distintas segun el componente: label (dataframe, chatbot) y
+     title (textbox, dropdown, radio). Hay que bajar las dos. */
+  --block-label-background-fill: transparent;
+  --block-label-text-color: var(--muted);
+  --block-label-border-color: transparent;
+  --block-label-padding: 0 0 7px;
+  --block-label-radius: 0;
+  --block-label-text-size: 11px;
+  --block-label-text-weight: 800;
+
+  --block-title-background-fill: transparent;
+  --block-title-text-color: var(--muted);
+  --block-title-border-color: transparent;
+  --block-title-padding: 0 0 7px;
+  --block-title-radius: 0;
+  --block-title-text-size: 11px;
+  --block-title-text-weight: 800;
+}
+
+/* --------------------------------------------------------------- base --- */
+
+body { background: var(--bg) !important; }
+
 .gradio-container {
   background:
-    radial-gradient(circle at 12% -10%, rgba(37, 94, 232, .14) 0, transparent 31%),
-    radial-gradient(circle at 92% 3%, rgba(8, 127, 140, .14) 0, transparent 29%),
+    radial-gradient(900px 420px at 8% -8%, var(--bg-tint-a) 0, transparent 60%),
+    radial-gradient(760px 380px at 96% -4%, var(--bg-tint-b) 0, transparent 58%),
     var(--bg) !important;
   color: var(--ink) !important;
   max-width: none !important;
   min-height: 100vh !important;
-  padding: 18px 28px 36px !important;
+  padding: 16px 26px 48px !important;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
 }
-.gradio-container * {
-  letter-spacing: 0 !important;
-}
-.gradio-container label,
-.gradio-container span,
-.gradio-container p,
-.gradio-container h1,
-.gradio-container h2,
-.gradio-container h3,
-.gradio-container div {
-  color: inherit;
-}
-.tabs {
-  background: transparent !important;
-}
+.gradio-container * { letter-spacing: 0 !important; }
+.gradio-container .ico { flex: none; }
+
+.app-shell { display: grid; gap: 16px; max-width: var(--shell); margin: 0 auto; }
+
+/* ------------------------------------------------------- barra superior --- */
+
 #settings_bar {
-  max-width: 1360px;
-  margin: 0 auto 14px;
-  padding: 14px;
-  border: 1px solid rgba(215, 224, 234, .95);
-  border-radius: 8px;
-  background: rgba(255,255,255,.92) !important;
-  box-shadow: var(--shadow);
+  max-width: var(--shell);
+  margin: 0 auto 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface) 88%, transparent) !important;
+  backdrop-filter: blur(10px);
+  box-shadow: var(--sh-2);
+  animation: rise var(--slow) var(--ease-out) both;
 }
-#settings_bar label,
-#settings_bar .wrap label,
-#settings_bar span {
+#settings_bar input, #settings_bar textarea, #settings_bar select,
+#settings_bar .input, #settings_bar [role="combobox"] {
+  background: var(--surface) !important;
   color: var(--ink) !important;
-  opacity: 1 !important;
-  font-weight: 700 !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r-sm) !important;
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
-#settings_bar input,
-#settings_bar textarea,
-#settings_bar select,
-#settings_bar .input,
-#settings_bar [role="combobox"] {
-  background: #ffffff !important;
-  color: var(--ink) !important;
-  border-color: var(--line) !important;
+#settings_bar input:focus, #settings_bar [role="combobox"]:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent) !important;
 }
-#settings_bar .container,
-#settings_bar .form,
-#settings_bar .wrap {
+#settings_bar .container, #settings_bar .form, #settings_bar .wrap {
   background: transparent !important;
   border-color: transparent !important;
 }
-.app-shell {
-  display: grid;
-  gap: 18px;
-  max-width: 1360px;
-  margin: 0 auto;
-}
+
+/* ---------------------------------------------------------------- hero --- */
+
 .hero {
-  padding: 26px 28px;
-  border: 1px solid rgba(215, 224, 234, .95);
-  border-radius: 8px;
-  background:
-    linear-gradient(135deg, rgba(255,255,255,.98) 0%, rgba(247,251,255,.98) 46%, rgba(242,249,246,.98) 100%);
-  box-shadow: var(--shadow);
+  position: relative;
+  overflow: hidden;
+  padding: 24px 26px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--surface) 96%, var(--accent) 4%) 0%,
+    var(--surface) 55%,
+    color-mix(in srgb, var(--surface) 96%, var(--teal) 4%) 100%);
+  box-shadow: var(--sh-3);
+  animation: rise var(--slow) var(--ease-out) both;
 }
+.hero::after {
+  content: "";
+  position: absolute; inset: 0 0 auto 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--teal), var(--accent));
+  background-size: 200% 100%;
+  animation: slide-bg 9s linear infinite;
+}
+.hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
 .hero h1 {
-  margin: 0;
-  font-size: 32px;
-  line-height: 1.05;
-  letter-spacing: 0;
+  margin: 0; font-size: 27px; line-height: 1.12; font-weight: 800;
   color: var(--ink) !important;
-  font-weight: 850;
 }
-.hero p {
-  margin: 8px 0 0;
-  color: var(--muted) !important;
-  font-weight: 500;
-}
+.hero p { margin: 7px 0 0; color: var(--muted) !important; font-weight: 500; max-width: 62ch; font-size: 14px; }
+
 .metric-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 14px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px; margin-top: 18px;
 }
 .metric {
   border: 1px solid var(--line);
-  background: #ffffff;
-  border-radius: 8px;
-  padding: 12px;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+  padding: 11px 13px;
+  animation: rise var(--mid) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 90ms);
+  transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
-.metric b {
-  display: block;
-  font-size: 20px;
-  color: var(--ink) !important;
-}
-.metric span {
-  color: var(--muted) !important;
-  font-size: 12px;
-  font-weight: 650;
-}
-.progress-rail {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(88px, 1fr));
-  gap: 8px;
-  max-width: 1360px;
-  margin: 0 auto;
-}
-.step-pill {
-  min-height: 92px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  border-radius: 8px;
-  padding: 10px;
-  position: relative;
-  box-shadow: 0 8px 24px rgba(31,45,61,.06);
-}
-.step-pill.done { border-color: #8fd0b0; background: #eefaf4; }
-.step-pill.active { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(47,91,234,.14); }
-.step-pill.warn { border-color: #e8b76d; background: #fff8ea; }
-.step-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: #edf1f7;
-  color: var(--ink);
-  font-size: 17px;
-}
-.step-pill.active .step-icon { background: #e8edff; color: var(--blue); }
-.step-pill.done .step-icon { background: #dff7eb; color: var(--green); }
-.step-title {
-  margin-top: 8px;
-  font-weight: 750;
-  font-size: 13px;
-  color: var(--ink) !important;
-}
-.step-value {
-  margin-top: 4px;
-  color: var(--muted) !important;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(340px, .8fr);
-  gap: 18px;
-  align-items: start;
-  max-width: 1360px;
-  margin: 0 auto;
-}
-.panel {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 18px;
-  box-shadow: 0 12px 36px rgba(31,45,61,.08);
-}
-.panel h3 {
-  margin: 0 0 14px;
-  color: var(--ink) !important;
-  font-size: 18px;
-  font-weight: 850;
-}
-.step-head {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
-  gap: 14px;
-  align-items: center;
-}
-.step-head-icon {
-  width: 52px;
-  height: 52px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: #e8edff;
-  color: var(--blue);
-  font-size: 25px;
-}
-.step-head h2 {
-  margin: 0;
-  font-size: 24px;
-  letter-spacing: 0;
-  color: var(--ink) !important;
-  font-weight: 850;
-}
-.step-head p {
-  margin: 5px 0 0;
-  color: var(--muted) !important;
-  font-weight: 500;
-}
-.option-note {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px dashed #b9c4d4;
-  color: var(--muted) !important;
-  background: var(--panel-soft);
-  font-weight: 600;
-}
-.component-card {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 14px;
-  background: #ffffff;
-  box-shadow: 0 12px 36px rgba(31,45,61,.07);
-}
-.component-card h3 {
-  margin: 0 0 6px;
-  font-size: 18px;
-  color: var(--ink) !important;
-  font-weight: 850;
-}
-.component-card p {
-  color: var(--muted) !important;
-}
-.component-card .price {
-  color: var(--teal);
-  font-size: 22px;
-  font-weight: 800;
-}
-.spec-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
-}
-.spec {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 9px 10px;
-  background: #f8fafc;
-}
-.spec small {
-  color: var(--muted) !important;
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-}
-.spec b {
-  font-size: 14px;
-  color: var(--ink) !important;
-}
-.build-list {
-  display: grid;
-  gap: 8px;
-}
-.build-row {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
-  gap: 9px;
-  align-items: center;
-  padding: 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fbfcff;
-}
-.build-row .mini-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: #edf1f7;
-}
-.build-row strong, .build-row span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.build-row span {
-  display: block;
-  color: var(--muted) !important;
-  font-size: 12px;
-}
-.build-row strong, .build-row b {
-  color: var(--ink) !important;
-}
-.status-good { color: var(--green) !important; font-weight: 800; }
-.status-warn { color: var(--amber) !important; font-weight: 800; }
-.status-bad { color: var(--red) !important; font-weight: 800; }
+.metric:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
+.metric b { display: block; font-size: 21px; font-weight: 800; color: var(--ink) !important; line-height: 1.2; }
+.metric span { color: var(--muted) !important; font-size: 11.5px; font-weight: 650; }
+
+.budget-wrap { margin-top: 16px; }
+.budget-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted) !important; font-weight: 650; margin-bottom: 6px; }
 .budget-bar {
-  height: 10px;
-  background: #e7edf5;
-  border-radius: 999px;
-  overflow: hidden;
-  margin: 10px 0 4px;
+  position: relative; height: 9px; border-radius: var(--r-pill);
+  background: var(--surface-3); overflow: hidden;
 }
 .budget-fill {
-  height: 100%;
-  background: linear-gradient(90deg, var(--teal), var(--blue));
+  height: 100%; border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--teal), var(--accent));
   width: var(--w);
+  animation: fill var(--slow) var(--ease-out) both;
 }
-.checks {
-  display: grid;
-  gap: 8px;
+.budget-fill.over { background: linear-gradient(90deg, #e2725b, var(--bad)); }
+.budget-min {
+  position: absolute; top: -3px; bottom: -3px; width: 2px;
+  background: var(--line-strong); left: var(--min); border-radius: 2px;
 }
-.check {
-  padding: 10px 12px;
-  border-radius: 8px;
+
+/* ------------------------------------------------------------- stepper --- */
+
+.rail-wrap { position: relative; }
+.rail-line {
+  position: absolute; left: 0; right: 0; top: 27px; height: 2px;
+  background: var(--line); border-radius: 2px;
+}
+.rail-line i {
+  display: block; height: 100%; width: var(--w); border-radius: 2px;
+  background: linear-gradient(90deg, var(--teal), var(--accent));
+  animation: fill var(--slow) var(--ease-out) both;
+}
+.progress-rail {
+  position: relative;
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px;
+}
+.step-pill {
+  position: relative;
   border: 1px solid var(--line);
-  background: #fbfcff;
-  color: var(--ink) !important;
-  font-weight: 550;
+  background: var(--surface);
+  border-radius: var(--r-md);
+  padding: 12px 11px 11px;
+  box-shadow: var(--sh-1);
+  cursor: default;
+  animation: rise var(--mid) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms + 120ms);
+  transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease),
+              border-color var(--fast) var(--ease), background var(--fast) var(--ease);
 }
-.check.ok { border-color: #99d6b7; background: #f0fbf5; }
-.check.bad { border-color: #f0a6a0; background: #fff5f4; }
-.check.warn { border-color: #f0cf8f; background: #fffaef; }
-.engine-badge { float: right; font-size: 11px; font-weight: 600; padding: 3px 9px;
-  border-radius: 999px; background: #e6effa; color: #24507f; letter-spacing: .03em; }
-.engine-badge.fallback { background: #f3f0e6; color: #7a6a3d; }
-.panel h4 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.step-pill:hover { transform: translateY(-3px); box-shadow: var(--sh-2); }
+.step-num {
+  position: absolute; top: 9px; right: 11px;
+  font-size: 10.5px; font-weight: 800; color: var(--muted) !important;
+}
+.step-icon {
+  width: 32px; height: 32px; border-radius: 10px;
+  display: grid; place-items: center;
+  background: var(--surface-3); color: var(--ink-2);
+  transition: background var(--mid) var(--ease), color var(--mid) var(--ease);
+}
+.step-title { margin-top: 10px; font-weight: 700; font-size: 12.5px; color: var(--ink) !important; }
+.step-value {
+  margin-top: 3px; color: var(--muted) !important; font-size: 11.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.step-pill.done { border-color: var(--ok-line); background: var(--ok-soft); }
+.step-pill.done .step-icon { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.step-pill.done .step-num { color: var(--ok) !important; }
+.step-pill.warn { border-color: var(--warn-line); background: var(--warn-soft); }
+.step-pill.warn .step-icon { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.step-pill.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), var(--sh-2);
+}
+.step-pill.active .step-icon { background: var(--accent-soft); color: var(--accent); }
+.step-pill.active::after {
+  content: ""; position: absolute; left: 11px; right: 11px; bottom: -1px; height: 2px;
+  border-radius: 2px; background: var(--accent);
+  animation: wipe var(--slow) var(--ease-out) both;
+}
+
+/* ------------------------------------------------------------ workspace --- */
+
+.workspace {
+  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, .78fr);
+  gap: 16px; align-items: start; max-width: var(--shell); margin: 0 auto;
+}
+
+.panel {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  padding: 18px 20px;
+  box-shadow: var(--sh-2);
+  animation: rise var(--mid) var(--ease-out) both;
+}
+.panel + .panel { margin-top: 16px; }
+.panel h3 {
+  margin: 0 0 14px; color: var(--ink) !important;
+  font-size: 15px; font-weight: 800;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.panel h4 {
+  margin: 18px 0 8px; font-size: 11px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: .06em !important;
+  color: var(--muted) !important;
+  display: flex; align-items: center; gap: 8px;
+}
+.panel h4::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.panel h4:first-of-type { margin-top: 4px; }
+
+.step-head { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 14px; align-items: center; }
+.step-head-icon {
+  width: 50px; height: 50px; border-radius: 14px;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+  animation: pop var(--slow) var(--ease-out) both;
+}
+.step-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--ink) !important; }
+.step-head .eyebrow {
+  font-size: 11px; font-weight: 800; letter-spacing: .06em !important;
+  text-transform: uppercase; color: var(--accent) !important; display: block; margin-bottom: 3px;
+}
+.step-head p { margin: 6px 0 0; color: var(--muted) !important; font-weight: 500; font-size: 13.5px; }
+
+.option-note {
+  margin-top: 14px; padding: 11px 13px; border-radius: var(--r-md);
+  border: 1px solid var(--line); color: var(--ink-2) !important;
+  background: var(--surface-2); font-weight: 600; font-size: 13px;
+  display: flex; align-items: center; gap: 9px;
+}
+.option-note.empty { border-color: var(--bad-line); background: var(--bad-soft); color: var(--bad) !important; }
+.option-note b { color: var(--ink) !important; }
+.count-chip {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px;
+  border-radius: var(--r-pill); background: var(--accent); color: #fff !important;
+  font-size: 12px; font-weight: 800;
+  animation: pop var(--mid) var(--ease-out) both;
+}
+.option-note.empty .count-chip { background: var(--bad); }
+
+/* --------------------------------------------------------- ficha detalle --- */
+
+.component-card {
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 16px 18px; background: var(--surface); box-shadow: var(--sh-2);
+  animation: rise var(--mid) var(--ease-out) both;
+}
+.component-card.placeholder { border-style: dashed; background: var(--surface-2); box-shadow: none; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.component-card h3 { margin: 0; font-size: 17px; font-weight: 800; color: var(--ink) !important; display: block; }
+.component-card .brand { color: var(--muted) !important; font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+.component-card p { color: var(--muted) !important; margin: 6px 0 0; font-size: 13.5px; }
+.component-card .price {
+  color: var(--teal) !important; font-size: 22px; font-weight: 800; white-space: nowrap;
+}
+.spec-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.spec {
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  padding: 9px 10px; background: var(--surface-2);
+  animation: rise var(--mid) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 40ms + 60ms);
+}
+.spec small { color: var(--muted) !important; display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em !important; }
+.spec b { font-size: 13.5px; color: var(--ink) !important; display: block; margin-top: 2px; }
+
+/* ------------------------------------------------------------ build list --- */
+
+.build-list { display: grid; gap: 7px; }
+.build-row {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 11px; align-items: center;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface-2);
+  animation: rise var(--mid) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 35ms);
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.build-row.filled { background: var(--surface); border-color: var(--line-strong); }
+.build-row.pending { opacity: .72; border-style: dashed; }
+.build-row .mini-icon {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--surface-3); color: var(--muted);
+}
+.build-row.filled .mini-icon { background: var(--accent-soft); color: var(--accent); }
+.build-row strong { color: var(--ink) !important; font-size: 13px; display: block; }
+.build-row span {
+  display: block; color: var(--muted) !important; font-size: 11.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.build-row b { color: var(--ink) !important; font-size: 13px; font-variant-numeric: tabular-nums; }
+.build-total {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line);
+}
+.build-total span { color: var(--muted) !important; font-size: 12.5px; font-weight: 650; }
+.build-total b { font-size: 22px; font-weight: 800; color: var(--ink) !important; font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------ resultados --- */
+
+.checks { display: grid; gap: 7px; }
+.check {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start;
+  padding: 10px 12px; border-radius: var(--r-md);
+  border: 1px solid var(--line); background: var(--surface-2);
+  color: var(--ink-2) !important; font-weight: 500; font-size: 13px; line-height: 1.45;
+  animation: rise var(--mid) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.check .tick { margin-top: 2px; }
+.check b { color: var(--ink) !important; font-weight: 700; }
+.check.ok   { border-color: var(--ok-line);   background: var(--ok-soft);   color: color-mix(in srgb, var(--ok) 75%, var(--ink)) !important; }
+.check.bad  { border-color: var(--bad-line);  background: var(--bad-soft);  color: color-mix(in srgb, var(--bad) 72%, var(--ink)) !important; }
+.check.warn { border-color: var(--warn-line); background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 72%, var(--ink)) !important; }
+
+.status-good { color: var(--ok) !important; font-weight: 800; }
+.status-warn { color: var(--warn) !important; font-weight: 800; }
+.status-bad  { color: var(--bad) !important; font-weight: 800; }
+
+.engine-badge {
+  margin-left: auto; font-size: 10.5px; font-weight: 700; padding: 4px 10px;
+  border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink) !important;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.engine-badge::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  animation: beat 2.4s var(--ease) infinite;
+}
+.engine-badge.fallback { background: var(--warn-soft); color: var(--warn) !important; }
+
+/* ------------------------------------------------------------- opciones --- */
+
 #component_choice {
-  margin: 14px 0;
+  margin: 14px 0 !important;
   border: 1px solid var(--line) !important;
-  border-radius: 8px !important;
-  background: #ffffff !important;
-  padding: 14px !important;
-  box-shadow: 0 12px 36px rgba(31,45,61,.08);
+  border-radius: var(--r-lg) !important;
+  background: var(--surface) !important;
+  padding: 16px !important;
+  box-shadow: var(--sh-2);
 }
-#component_choice,
-#component_choice fieldset,
-#component_choice .wrap,
-#component_choice .form,
-#component_choice .container {
-  background: #ffffff !important;
-  color: var(--ink) !important;
-  border-color: transparent !important;
+#component_choice, #component_choice fieldset, #component_choice .wrap,
+#component_choice .form, #component_choice .container {
+  background: transparent !important; color: var(--ink) !important; border-color: transparent !important;
 }
-#component_choice > label,
-#component_choice legend,
-#component_choice .label-wrap span,
-#component_choice span {
-  color: var(--ink) !important;
-  opacity: 1 !important;
+#component_choice > label, #component_choice legend, #component_choice .label-wrap span {
+  color: var(--muted) !important; opacity: 1 !important;
+  font-size: 11px !important; font-weight: 800 !important;
+  text-transform: uppercase; letter-spacing: .06em !important;
 }
 #component_choice label {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 13px 14px;
-  background: #f9fbfe !important;
-  margin-bottom: 8px;
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  background: var(--surface-2) !important;
+  margin-bottom: 7px;
   color: var(--ink) !important;
-  font-weight: 700 !important;
-  box-shadow: 0 6px 20px rgba(31,45,61,.05);
+  font-weight: 600 !important;
+  font-size: 13.5px !important;
+  box-shadow: none;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease),
+              transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
 #component_choice label:hover {
-  border-color: var(--blue);
-  background: #f7f9ff;
+  border-color: var(--accent);
+  background: var(--surface) !important;
+  transform: translateX(3px);
+  box-shadow: var(--sh-2);
 }
-#component_choice label span,
-#component_choice label p {
-  color: var(--ink) !important;
-  opacity: 1 !important;
-  white-space: normal !important;
-  line-height: 1.35 !important;
+#component_choice label:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
-#component_choice input[type="radio"] {
-  accent-color: var(--blue);
+#component_choice label span, #component_choice label p {
+  color: var(--ink) !important; opacity: 1 !important;
+  white-space: normal !important; line-height: 1.4 !important;
 }
-button.primary-action {
-  background: var(--ink) !important;
-  color: #ffffff !important;
-}
+#component_choice input[type="radio"] { accent-color: var(--accent); }
+
+/* -------------------------------------------------------------- botones --- */
+
 .gradio-container button {
-  border-radius: 8px !important;
-  font-weight: 800 !important;
+  border-radius: var(--r-md) !important;
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease),
+              background var(--fast) var(--ease), border-color var(--fast) var(--ease) !important;
+}
+.gradio-container button:hover { transform: translateY(-1px); }
+.gradio-container button:active { transform: translateY(0); }
+button.primary-action {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--accent) !important;
+  box-shadow: var(--sh-accent) !important;
+}
+button.primary-action:hover { background: var(--accent-ink) !important; }
+button.ghost-action {
+  background: var(--surface) !important;
+  color: var(--ink-2) !important;
+  border: 1px solid var(--line) !important;
+}
+button.ghost-action:hover { border-color: var(--line-strong) !important; background: var(--surface-2) !important; }
+button.danger-action { background: var(--surface) !important; color: var(--bad) !important; border: 1px solid var(--bad-line) !important; }
+button.danger-action:hover { background: var(--bad-soft) !important; }
+
+.gradio-container .nav-row { gap: 8px !important; margin-top: 4px; }
+.gradio-container .nav-row button { min-width: 0 !important; white-space: nowrap; }
+
+/* --------------------------------------------------------------- tabs --- */
+
+.tabs { background: transparent !important; }
+.gradio-container [role="tablist"] {
+  max-width: var(--shell); margin: 0 auto 4px !important;
+  border-bottom: 1px solid var(--line) !important; gap: 2px !important;
 }
 .gradio-container [role="tab"] {
-  color: var(--ink) !important;
-  font-weight: 800 !important;
+  color: var(--muted) !important; font-weight: 700 !important; font-size: 13.5px !important;
+  border: none !important; background: transparent !important;
+  padding: 10px 16px !important; border-radius: var(--r-sm) var(--r-sm) 0 0 !important;
+  position: relative;
+  transition: color var(--fast) var(--ease), background var(--fast) var(--ease) !important;
 }
-@media (max-width: 980px) {
-  .workspace, .metric-grid { grid-template-columns: 1fr; }
+.gradio-container [role="tab"]:hover { color: var(--ink) !important; background: color-mix(in srgb, var(--surface) 70%, transparent) !important; }
+.gradio-container [role="tab"][aria-selected="true"] { color: var(--accent) !important; background: var(--surface) !important; }
+.gradio-container [role="tab"][aria-selected="true"]::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px;
+  background: var(--accent); border-radius: 2px;
+  animation: wipe var(--mid) var(--ease-out) both;
+}
+
+/* --------------------------------------------- encabezado de cada pestaña --- */
+
+.tab-intro {
+  max-width: var(--shell); margin: 0 auto 14px;
+  padding: 18px 22px; border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+  box-shadow: var(--sh-1);
+  animation: rise var(--mid) var(--ease-out) both;
+}
+.tab-intro h2 { margin: 0; font-size: 19px; font-weight: 800; color: var(--ink) !important; }
+.tab-intro p { margin: 7px 0 0; color: var(--muted) !important; font-size: 13.5px; max-width: 84ch; line-height: 1.55; }
+.tab-intro code {
+  background: var(--surface-3); padding: 1px 6px; border-radius: 5px;
+  font-size: 12.5px; color: var(--accent-ink) !important;
+}
+.hint-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 9px; margin-top: 14px; }
+.hint {
+  border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px;
+  background: var(--surface); font-size: 12.5px; color: var(--muted) !important;
+  animation: rise var(--mid) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms + 60ms);
+  transition: border-color var(--fast) var(--ease), transform var(--fast) var(--ease);
+}
+.hint:hover { border-color: var(--accent); transform: translateY(-2px); }
+.hint code { display: block; margin-bottom: 4px; background: none; padding: 0; font-size: 12.5px; font-weight: 700; color: var(--accent-ink) !important; }
+
+/* ------------------------------------------ componentes propios de gradio --- */
+
+.gradio-container .block, .gradio-container .form {
+  border-radius: var(--r-lg) !important; border-color: var(--line) !important;
+}
+.gradio-container input, .gradio-container textarea, .gradio-container select {
+  border-radius: var(--r-sm) !important;
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease) !important;
+}
+.gradio-container input:focus, .gradio-container textarea:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent) !important;
+}
+.gradio-container .tab-wrapper, .gradio-container .tabitem { border: none !important; background: transparent !important; padding: 0 !important; }
+.gradio-container table { font-size: 12.5px !important; }
+.gradio-container thead th { background: var(--surface-3) !important; font-weight: 800 !important; }
+
+.panel > p { color: var(--muted) !important; font-size: 13.5px; margin: 0 0 4px; line-height: 1.55; max-width: 90ch; }
+.panel > p code, .panel li code {
+  background: var(--surface-3); padding: 1px 6px; border-radius: 5px;
+  font-size: 12.5px; color: var(--accent-ink) !important;
+}
+.section-tag {
+  display: inline-block; font-size: 10.5px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: .06em !important;
+  color: var(--accent) !important; background: var(--accent-soft);
+  padding: 3px 9px; border-radius: var(--r-pill); margin-bottom: 8px;
+}
+.gradio-container .example-row button {
+  background: var(--surface) !important; color: var(--ink-2) !important;
+  border: 1px solid var(--line) !important; font-size: 12.5px !important;
+  font-weight: 600 !important; border-radius: var(--r-pill) !important;
+}
+.gradio-container .example-row button:hover {
+  border-color: var(--accent) !important; color: var(--accent-ink) !important;
+  background: var(--accent-soft) !important;
+}
+
+/* ------------------------------------------------- correcciones gradio 6 --- */
+
+/* No hay variable de tema para esto, asi que va por selector. Cubre las tres
+   formas en que Gradio anida la etiqueta segun el componente. */
+.gradio-container .block > span,
+.gradio-container .block > label > span,
+.gradio-container .block > div > span,
+.gradio-container fieldset > span {
+  text-transform: uppercase;
+  letter-spacing: .06em !important;
+}
+
+/* El selector de componentes va en una sola columna: las etiquetas llevan
+   modelo, precio y specs, y en dos columnas se cortaban contra el borde. */
+#component_choice .wrap:not(.default) {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0 !important;
+}
+#component_choice label { width: 100% !important; }
+#component_choice label > span { flex: 1 1 auto; }
+
+/* La fila de acciones reparte el ancho en partes iguales. */
+.gradio-container .example-row { flex-wrap: wrap !important; }
+
+/* ----------------------------------------------------------- animaciones --- */
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop  { 0% { opacity: 0; transform: scale(.82); } 65% { transform: scale(1.06); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes fill { from { width: 0; } }
+@keyframes wipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes beat { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes slide-bg { to { background-position: 200% 0; } }
+
+/* Respeta a quien pidio menos movimiento en su sistema. */
+@media (prefers-reduced-motion: reduce) {
+  .gradio-container *, .gradio-container *::before, .gradio-container *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------- responsive --- */
+
+@media (max-width: 1180px) {
+  .workspace { grid-template-columns: 1fr; }
+  .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .gradio-container { padding: 12px 14px 36px !important; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .progress-rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rail-line { display: none; }
+  .hero h1 { font-size: 22px; }
+}
+@media (max-width: 560px) {
   .progress-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric-grid { grid-template-columns: 1fr; }
 }
 """
 
@@ -457,23 +805,28 @@ def clamp_step(step_index: int | float | None) -> int:
 
 
 def choice_label(category: str, item: dict[str, Any]) -> str:
+    """Texto de cada opcion del selector.
+
+    gr.Radio solo acepta texto plano, asi que la jerarquia se da con separadores
+    y no con formato. `id_from_choice` compara contra esta misma cadena.
+    """
     if category == "cpu":
-        specs = f"{item['socket']} | {item['cores']}c/{item['threads']}t | {item['tdp']} W"
+        specs = f"{item['socket']} · {item['cores']}c/{item['threads']}t · {item['tdp']} W"
     elif category == "motherboard":
-        specs = f"{item['socket']} | {item['ram_type']} | {item['form_factor']}"
+        specs = f"{item['socket']} · {item['ram_type']} · {item['form_factor']}"
     elif category == "ram":
-        specs = f"{item['capacity_gb']} GB | {item['ram_type']} | {item['speed_mhz']} MHz"
+        specs = f"{item['capacity_gb']} GB · {item['ram_type']} · {item['speed_mhz']} MHz"
     elif category == "gpu":
-        specs = f"{item['vram_gb']} GB VRAM | {item['tdp']} W | {item['length_mm']} mm"
+        specs = f"{item['vram_gb']} GB VRAM · {item['tdp']} W · {item['length_mm']} mm"
     elif category == "storage":
-        specs = f"{item['capacity_gb']} GB | {item['interface']} | score {item['speed_score']}"
+        specs = f"{item['capacity_gb']} GB · {item['interface']} · score {item['speed_score']}"
     elif category == "psu":
-        specs = f"{item['wattage']} W | {item['certification']} | {item['form_factor']}"
+        specs = f"{item['wattage']} W · {item['certification']} · {item['form_factor']}"
     elif category == "case":
-        specs = f"GPU {item['max_gpu_length_mm']} mm | cooler {item['max_cooler_height_mm']} mm"
+        specs = f"GPU hasta {item['max_gpu_length_mm']} mm · cooler hasta {item['max_cooler_height_mm']} mm"
     else:
-        specs = f"{', '.join(item['supported_sockets'])} | {item['max_tdp']} W | {item['height_mm']} mm"
-    return f"{CATEGORY_ICONS[category]} {item['model']} | {money(item['price'])} | {specs}"
+        specs = f"{', '.join(item['supported_sockets'])} · {item['max_tdp']} W · {item['height_mm']} mm"
+    return f"{item['model']}   ·   {money(item['price'])}   ·   {specs}"
 
 
 def id_from_choice(category: str, label: str | None) -> str | None:
@@ -508,9 +861,18 @@ def progress_html(selection: dict[str, str | None], step_index: int, use_case: s
     total = engine.total_cost(selection)
     percent = progress_percent(selection)
     state, budget_label = budget_state(selection, max_budget)
-    compatibility_label = "Sin conflictos" if engine.is_compatible(selection) else "Revisar"
-    compatibility_class = "good" if engine.is_compatible(selection) else "bad"
+
+    # Una sola pasada de compatibilidad para todo el encabezado: con Prolog
+    # conectado, recalcularla por cada paso serian decenas de consultas por render.
+    checks = engine.compatibility_checks(selection)
+    conflicting = {category for check in checks if not check.ok for category in check.categories}
+    compatible = not conflicting
+    compatibility_label = "Sin conflictos" if compatible else f"{len(conflicting)} en conflicto"
+    compatibility_class = "good" if compatible else "bad"
+
     budget_width = min(100, round(total / max_budget * 100)) if max_budget else 0
+    min_marker = min(100, round(min_budget / max_budget * 100)) if max_budget and min_budget else 0
+    over = " over" if max_budget and total > max_budget else ""
 
     pills = []
     for index, category in enumerate(CATEGORIES):
@@ -518,53 +880,81 @@ def progress_html(selection: dict[str, str | None], step_index: int, use_case: s
         classes = ["step-pill"]
         if item:
             classes.append("done")
+        if item and category in conflicting:
+            classes.append("warn")
         if index == step_index:
             classes.append("active")
-        if item and not engine.is_compatible({**selection, category: item["id"]}):
-            classes.append("warn")
-        value = item["model"] if item else "Pendiente"
         pills.append(
             f"""
-            <div class="{' '.join(classes)}">
-              <div class="step-icon">{CATEGORY_ICONS[category]}</div>
-              <div class="step-title">{index + 1}. {CATEGORY_LABELS[category]}</div>
-              <div class="step-value">{value}</div>
+            <div class="{' '.join(classes)}" style="--i:{index}">
+              <div class="step-num">{index + 1}</div>
+              <div class="step-icon">{icon(category, 19)}</div>
+              <div class="step-title">{CATEGORY_LABELS[category]}</div>
+              <div class="step-value">{item["model"] if item else "Pendiente"}</div>
             </div>
             """
         )
 
+    metrics = [
+        (f"{percent}%", "Progreso", ""),
+        (money(total), "Costo acumulado", ""),
+        (budget_label, f"Tope {money(max_budget or 0)}", f"status-{state}"),
+        (compatibility_label, "Compatibilidad", f"status-{compatibility_class}"),
+    ]
+    metric_html = "".join(
+        f'<div class="metric" style="--i:{index}"><b class="{css}">{value}</b><span>{label}</span></div>'
+        for index, (value, label, css) in enumerate(metrics)
+    )
+
     return f"""
     <div class="app-shell">
       <section class="hero">
-        <h1>Constructor inteligente de PC</h1>
-        <p>Elegi componentes paso a paso; el sistema experto filtra compatibilidad, presupuesto y adecuacion al uso.</p>
-        <div class="metric-grid">
-          <div class="metric"><b>{percent}%</b><span>Progreso</span></div>
-          <div class="metric"><b>{money(total)}</b><span>Costo actual</span></div>
-          <div class="metric"><b class="status-{state}">{budget_label}</b><span>Presupuesto max {money(max_budget or 0)}</span></div>
-          <div class="metric"><b class="status-{compatibility_class}">{compatibility_label}</b><span>Compatibilidad</span></div>
+        <div class="hero-top">
+          <div>
+            <h1>Constructor inteligente de PC</h1>
+            <p>Elegi los componentes en el orden que quieras. El sistema experto filtra por
+            compatibilidad, evalua si sirven para <b>{use_case}</b> y controla el presupuesto.</p>
+          </div>
         </div>
-        <div class="budget-bar"><div class="budget-fill" style="--w:{budget_width}%"></div></div>
+        <div class="metric-grid">{metric_html}</div>
+        <div class="budget-wrap">
+          <div class="budget-scale"><span>{money(0)}</span><span>{money(max_budget or 0)}</span></div>
+          <div class="budget-bar">
+            {f'<div class="budget-min" style="--min:{min_marker}%"></div>' if min_marker else ''}
+            <div class="budget-fill{over}" style="--w:{budget_width}%"></div>
+          </div>
+        </div>
       </section>
-      <section class="progress-rail">{''.join(pills)}</section>
+      <section class="rail-wrap">
+        <div class="rail-line"><i style="--w:{percent}%"></i></div>
+        <div class="progress-rail">{''.join(pills)}</div>
+      </section>
     </div>
     """
 
 
 def step_header_html(selection: dict[str, str | None], step_index: int) -> str:
     category = CATEGORIES[step_index]
-    _, reason = engine.next_step(selection)
     options_count = len(engine.compatible_options(category, selection))
+    empty = " empty" if options_count == 0 else ""
+    note = (
+        "opciones compatibles con lo que ya elegiste."
+        if options_count
+        else "opciones: ningun componente de esta categoria es compatible con la seleccion actual."
+    )
     return f"""
     <div class="panel">
       <div class="step-head">
-        <div class="step-head-icon">{CATEGORY_ICONS[category]}</div>
+        <div class="step-head-icon">{icon(category, 26)}</div>
         <div>
-          <h2>{step_index + 1}. Elegir {CATEGORY_LABELS[category]}</h2>
-          <p>{reason}</p>
+          <span class="eyebrow">Paso {step_index + 1} de {len(CATEGORIES)}</span>
+          <h2>Elegir {CATEGORY_LABELS[category]}</h2>
+          <p>{STEP_REASONS[category]}</p>
         </div>
       </div>
-      <div class="option-note">{options_count} opciones compatibles disponibles para este paso.</div>
+      <div class="option-note{empty}">
+        <span class="count-chip">{options_count}</span> {note}
+      </div>
     </div>
     """
 
@@ -573,18 +963,26 @@ def component_detail_html(selection: dict[str, str | None], step_index: int) -> 
     category = CATEGORIES[step_index]
     item = engine.by_id(category, selection.get(category))
     if not item:
-        return """
-        <div class="component-card">
+        return f"""
+        <div class="component-card placeholder">
           <h3>Sin seleccion en este paso</h3>
-          <p>Elegi una opcion compatible para ver atributos clave, impacto en presupuesto y reglas relacionadas.</p>
+          <p>Elegi una de las opciones de arriba para ver sus atributos, cuanto suma al
+          presupuesto y que reglas de compatibilidad quedan involucradas.</p>
         </div>
         """
-    specs = specs_for(category, item)
-    spec_html = "".join(f'<div class="spec"><small>{name}</small><b>{value}</b></div>' for name, value in specs)
+    spec_html = "".join(
+        f'<div class="spec" style="--i:{index}"><small>{name}</small><b>{value}</b></div>'
+        for index, (name, value) in enumerate(specs_for(category, item))
+    )
     return f"""
     <div class="component-card">
-      <h3>{item['model']}</h3>
-      <div class="price">{money(item['price'])}</div>
+      <div class="card-head">
+        <div>
+          <h3>{item["model"]}</h3>
+          <div class="brand">{item["brand"]} · {CATEGORY_LABELS[category]}</div>
+        </div>
+        <div class="price">{money(item["price"])}</div>
+      </div>
       <div class="spec-grid">{spec_html}</div>
     </div>
     """
@@ -610,29 +1008,29 @@ def specs_for(category: str, item: dict[str, Any]) -> list[tuple[str, Any]]:
 
 def build_html(selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int) -> str:
     rows = []
-    for category in CATEGORIES:
+    for index, category in enumerate(CATEGORIES):
         item = engine.by_id(category, selection.get(category))
-        model = item["model"] if item else "Pendiente"
-        price = money(item["price"]) if item else "-"
         rows.append(
             f"""
-            <div class="build-row">
-              <div class="mini-icon">{CATEGORY_ICONS[category]}</div>
-              <div><strong>{CATEGORY_LABELS[category]}</strong><span>{model}</span></div>
-              <b>{price}</b>
+            <div class="build-row {"filled" if item else "pending"}" style="--i:{index}">
+              <div class="mini-icon">{icon(category, 18)}</div>
+              <div>
+                <strong>{CATEGORY_LABELS[category]}</strong>
+                <span>{item["model"] if item else "Pendiente"}</span>
+              </div>
+              <b>{money(item["price"]) if item else "—"}</b>
             </div>
             """
         )
-    total = engine.total_cost(selection)
     missing = len(engine.missing_categories(selection))
+    faltan = "Configuracion completa" if not missing else f"Faltan {missing} de {len(CATEGORIES)}"
     return f"""
     <div class="panel">
       <h3>Build actual</h3>
       <div class="build-list">{''.join(rows)}</div>
-      <div class="option-note">
-        <b>Total: {money(total)}</b><br>
-        Uso: {use_case}<br>
-        Faltan {missing} componentes.
+      <div class="build-total">
+        <span>{faltan}</span>
+        <b>{money(engine.total_cost(selection))}</b>
       </div>
     </div>
     """
@@ -645,23 +1043,36 @@ def expert_html(selection: dict[str, str | None], use_case: str, min_budget: int
     checks = engine.compatibility_checks(selection)
     adequacy = engine.adequacy(selection, use_case)
 
-    def block(items: list[Any], empty_message: str, bad_class: str) -> str:
+    def render(items: list[Any], empty_message: str, bad_kind: str) -> str:
         if not items:
-            return f'<div class="check">{empty_message}</div>'
-        return "".join(
-            f'<div class="check {"ok" if item.ok else bad_class}">{item.message}</div>'
-            for item in items
-        )
+            return f'<div class="check">{status_icon("info")}<div>{empty_message}</div></div>'
+        out = []
+        for index, item in enumerate(items):
+            kind = "ok" if item.ok else bad_kind
+            # El mensaje viene como "Prefijo: detalle"; el prefijo va en negrita.
+            head, _, tail = item.message.partition(": ")
+            body = f"<b>{head}.</b> {tail}" if tail else item.message
+            out.append(
+                f'<div class="check {kind}" style="--i:{index}">{status_icon(kind)}<div>{body}</div></div>'
+            )
+        return "".join(out)
+
+    budget_state_class, _ = budget_state(selection, max_budget)
+    budget_kind = {"good": "ok", "warn": "warn", "bad": "bad"}[budget_state_class]
 
     return f"""
     <div class="panel">
-      <h3>Diagnostico experto<span class="engine-badge {"" if engine.prolog_available else "fallback"}">motor: {engine.reasoner}</span></h3>
+      <h3>Diagnostico experto
+        <span class="engine-badge {"" if engine.prolog_available else "fallback"}">motor: {engine.reasoner}</span>
+      </h3>
       <h4>1 · Compatibilidad</h4>
-      <div class="checks">{block(checks, "Todavia no hay pares suficientes para validar compatibilidad.", "bad")}</div>
+      <div class="checks">{render(checks, "Elegi al menos dos componentes relacionados para validar compatibilidad.", "bad")}</div>
       <h4>2 · Adecuacion a {use_case}</h4>
-      <div class="checks">{block(adequacy, "Elegi componentes para evaluar la adecuacion al uso.", "warn")}</div>
+      <div class="checks">{render(adequacy, "Elegi componentes para evaluar si sirven para el uso seleccionado.", "warn")}</div>
       <h4>3 · Presupuesto</h4>
-      <div class="checks"><div class="check">{engine.budget_status(selection, min_budget, max_budget)}</div></div>
+      <div class="checks">
+        <div class="check {budget_kind}">{status_icon(budget_kind)}<div>{engine.budget_status(selection, min_budget, max_budget)}</div></div>
+      </div>
     </div>
     """
 
@@ -774,21 +1185,34 @@ def delete_component(category_label: str, component_id: str, selection: dict[str
 
 def prolog_status_html() -> str:
     if engine.prolog_available:
-        return """
+        return f"""
         <div class="panel">
-          <h3>Motor de inferencia</h3>
-          <div class="check ok">Prolog conectado. Las reglas de compatibilidad las resuelve
-          <b>prolog/knowledge_base.pl</b>, no el codigo Python.</div>
-          <div class="check">Los hechos se generan desde <b>data/components.json</b> hacia
-          <b>prolog/generated_facts.pl</b> cada vez que arranca la app o editas la base.</div>
+          <h3>Motor de inferencia
+            <span class="engine-badge">conectado</span>
+          </h3>
+          <div class="checks">
+            <div class="check ok" style="--i:0">{status_icon("ok")}<div>
+              <b>SWI-Prolog respondiendo.</b> Las reglas de compatibilidad las resuelve
+              <code>prolog/knowledge_base.pl</code>, no el codigo Python.</div></div>
+            <div class="check" style="--i:1">{status_icon("info")}<div>
+              Los hechos se generan desde <code>data/components.json</code> hacia
+              <code>prolog/generated_facts.pl</code> al arrancar la app y cada vez que
+              editas la base de componentes.</div></div>
+          </div>
         </div>
         """
     return f"""
     <div class="panel">
-      <h3>Motor de inferencia</h3>
-      <div class="check bad">SWI-Prolog no disponible: {bridge.error}</div>
-      <div class="check">La app sigue funcionando con el motor Python equivalente
-      de <b>src/expert_engine.py</b>.</div>
+      <h3>Motor de inferencia
+        <span class="engine-badge fallback">no disponible</span>
+      </h3>
+      <div class="checks">
+        <div class="check bad" style="--i:0">{status_icon("bad")}<div>
+          <b>SWI-Prolog no disponible.</b> {bridge.error}</div></div>
+        <div class="check" style="--i:1">{status_icon("info")}<div>
+          La app sigue funcionando con el motor Python equivalente de
+          <code>src/expert_engine.py</code>.</div></div>
+      </div>
     </div>
     """
 
@@ -821,6 +1245,34 @@ def prolog_rules_text() -> str:
 def prolog_facts_text() -> str:
     path = ROOT / "prolog" / "generated_facts.pl"
     return path.read_text(encoding="utf-8") if path.exists() else "Todavia no se generaron hechos."
+
+
+def tab_intro(title: str, body: str, hints: list[tuple[str, str]] | None = None) -> str:
+    """Encabezado de pestaña: que es esto y para que sirve."""
+    hint_html = ""
+    if hints:
+        cards = "".join(
+            f'<div class="hint" style="--i:{index}"><code>{code}</code>{text}</div>'
+            for index, (code, text) in enumerate(hints)
+        )
+        hint_html = f'<div class="hint-grid">{cards}</div>'
+    return f"""
+    <div class="tab-intro">
+      <h2>{title}</h2>
+      <p>{body}</p>
+      {hint_html}
+    </div>
+    """
+
+
+def section(tag: str, title: str, body: str) -> str:
+    return f"""
+    <div class="panel">
+      <span class="section-tag">{tag}</span>
+      <h3>{title}</h3>
+      <p>{body}</p>
+    </div>
+    """
 
 
 def turing_demo(cpu_socket: str, mb_socket: str) -> str:
@@ -858,48 +1310,73 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
                 step_header = gr.HTML()
                 component_choice = gr.Radio(label="Opciones compatibles", choices=[], elem_id="component_choice")
                 selected_detail = gr.HTML()
-                with gr.Row():
-                    prev_button = gr.Button("‹ Anterior")
+                # Dos filas: primero navegar entre pasos, despues las acciones
+                # sobre la configuracion entera. Los cinco juntos no entraban.
+                with gr.Row(elem_classes=["nav-row"]):
+                    prev_button = gr.Button("‹ Anterior", elem_classes=["ghost-action"])
                     next_button = gr.Button("Siguiente ›", elem_classes=["primary-action"])
-                    recommended_button = gr.Button("Ir al recomendado")
-                    recommend_button = gr.Button("Auto build")
-                    reset_button = gr.Button("Limpiar")
+                with gr.Row(elem_classes=["nav-row"]):
+                    recommended_button = gr.Button("Ir al paso recomendado", elem_classes=["ghost-action"])
+                    recommend_button = gr.Button("Armar automaticamente", elem_classes=["ghost-action"])
+                    reset_button = gr.Button("Limpiar todo", elem_classes=["danger-action"])
             with gr.Column(scale=4):
                 build_panel = gr.HTML()
                 expert_panel = gr.HTML()
 
     with gr.Tab("Asistente"):
-        chatbot = gr.Chatbot(label="Bot", height=360)
-        assistant_input = gr.Textbox(label="Pregunta", placeholder="Ej: Que me falta? Esta configuracion es valida? Estoy excediendo el presupuesto?")
-        assistant_input.submit(chat, [assistant_input, chatbot, selection_state, use_case, min_budget, max_budget], [chatbot, assistant_input])
+        gr.HTML(tab_intro(
+            "Asistente",
+            "Un bot de intenciones, sin modelo de lenguaje: reconoce de que le estas hablando "
+            "por palabras clave y responde consultando el estado de la configuracion. "
+            "Entiende preguntas sobre componentes faltantes, proximo paso, presupuesto, "
+            "compatibilidad y adecuacion al uso.",
+        ))
+        chatbot = gr.Chatbot(label="Conversacion", height=380)
+        assistant_input = gr.Textbox(
+            label="Tu pregunta",
+            placeholder="Ej: que me falta? · la configuracion es valida? · estoy excediendo el presupuesto?",
+        )
+        with gr.Row(elem_classes=["example-row"]):
+            ex_missing = gr.Button("Que componentes me faltan?")
+            ex_next = gr.Button("Que elijo ahora?")
+            ex_budget = gr.Button("Estoy excediendo el presupuesto?")
+            ex_valid = gr.Button("La configuracion es valida?")
 
     with gr.Tab("Base de componentes"):
+        gr.HTML(tab_intro(
+            "Base de componentes",
+            "El catalogo que alimenta todo el sistema. Lo que guardes aca se escribe en "
+            "<code>data/components.json</code> y se regenera como hechos Prolog al instante, "
+            "asi que el motor razona con los datos nuevos sin reiniciar la app.",
+        ))
         editor_category = gr.Dropdown(list(CATEGORY_LABELS.values()), value="CPU", label="Categoria")
         components_table = gr.Dataframe(value=category_table("CPU"), label="Componentes", interactive=False, wrap=True)
         component_json = gr.Code(value=component_template("CPU"), language="json", label="Agregar o editar componente")
         component_id = gr.Textbox(label="ID a eliminar")
         with gr.Row():
-            template_button = gr.Button("Cargar ejemplo")
-            save_button = gr.Button("Guardar")
-            delete_button = gr.Button("Eliminar")
-            reload_button = gr.Button("Recargar tabla")
+            template_button = gr.Button("Cargar ejemplo", elem_classes=["ghost-action"])
+            save_button = gr.Button("Guardar", elem_classes=["primary-action"])
+            delete_button = gr.Button("Eliminar", elem_classes=["danger-action"])
+            reload_button = gr.Button("Recargar tabla", elem_classes=["ghost-action"])
         editor_status = gr.Textbox(label="Resultado", lines=2)
 
     with gr.Tab("Prolog"):
+        gr.HTML(tab_intro(
+            "Motor Prolog en vivo",
+            "Aca se ve el sistema experto razonando. Lo que esta entre comillas es un dato "
+            "concreto; lo que empieza con mayuscula es una <b>variable</b>, y ahi esta la gracia: "
+            "la misma regla contesta preguntas distintas segun donde pongas la variable.",
+            [
+                ("compatible_cpu_mb('ryzen_7_7700', MB)", "Que motherboards le sirven a ese CPU"),
+                ("compatible_cpu_mb(CPU, 'msi_b650')", "Que CPUs entran en esa motherboard"),
+                ("compatible_mb_ram('msi_b650', RAM)", "Que memorias acepta"),
+                ("potencia_requerida('i9_13900k', 'rtx_4090', W)", "Cuantos watts hacen falta"),
+                ("compatible_cpu_cooler('i9_13900k', C)", "Que coolers bancan ese CPU"),
+                ("configuracion_valida(CPU, 'msi_b650', R, G, S, P, C, K)", "Configuraciones completas y validas"),
+            ],
+        ))
         prolog_status = gr.HTML(prolog_status_html())
-        gr.Markdown(
-            "Consultas de ejemplo (probalas cambiando lo que esta entre comillas por variables "
-            "en mayuscula, que es lo que hace la magia):\n"
-            "- `compatible_cpu_mb('ryzen_7_7700', MB)` — que motherboards le sirven a ese CPU\n"
-            "- `compatible_cpu_mb(CPU, 'msi_b650')` — que CPUs entran en esa motherboard\n"
-            "- `compatible_mb_ram('msi_b650', RAM)` — que memorias acepta\n"
-            "- `potencia_requerida('i7_13700', 'rtx_4070_super', W)` — cuantos watts hacen falta\n"
-            "- `configuracion_valida(CPU, 'msi_b650', RAM, GPU, S, PSU, C, K)` — configuraciones completas"
-        )
-        prolog_goal = gr.Textbox(
-            value="compatible_cpu_mb('ryzen_7_7700', MB)",
-            label="Consulta Prolog",
-        )
+        prolog_goal = gr.Textbox(value="compatible_cpu_mb('ryzen_7_7700', MB)", label="Consulta Prolog")
         prolog_run = gr.Button("Consultar", elem_classes=["primary-action"])
         prolog_output = gr.Textbox(label="Respuesta del motor", lines=12)
         with gr.Accordion("Reglas cargadas: prolog/knowledge_base.pl", open=False):
@@ -908,20 +1385,58 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             prolog_facts = gr.Code(value=prolog_facts_text(), label="generated_facts.pl")
 
     with gr.Tab("Teoria funcional"):
+        gr.HTML(tab_intro(
+            "Los temas de la materia, ejecutandose",
+            "Los tres modelos formales del trabajo, funcionando de verdad y no solo descritos: "
+            "un automata finito para el flujo del proceso, una Maquina de Turing que decide "
+            "compatibilidad, y la medicion experimental de por que buscar la mejor "
+            "configuracion es un problema duro.",
+        ))
+
+        gr.HTML(section(
+            "Automata finito",
+            "Estados del proceso de configuracion",
+            "Modela en que etapa esta el usuario. Es un lenguaje regular: alcanza con memoria "
+            "finita para saber si una secuencia de acciones es valida. Escribi los eventos "
+            "separados por coma y mira la traza de transiciones.",
+        ))
         with gr.Row():
-            automaton_events = gr.Textbox(value="elegir_uso, definir_presupuesto, seleccionar_componente, completar, validar_ok", label="Eventos del automata separados por coma")
-            automaton_button = gr.Button("Simular automata")
+            automaton_events = gr.Textbox(
+                value="elegir_uso, definir_presupuesto, seleccionar_componente, completar, validar_ok",
+                label="Eventos, separados por coma", scale=4,
+            )
+            automaton_button = gr.Button("Simular automata", elem_classes=["primary-action"], scale=1)
         automaton_output = gr.Textbox(label="Traza del automata", lines=8)
+
+        gr.HTML(section(
+            "Maquina de Turing",
+            "Compatibilidad de socket como el lenguaje L = {w#w}",
+            "Comparar el socket del CPU con el de la motherboard es decidir si una cadena tiene "
+            "la forma <code>w#w</code>. Ese lenguaje <b>no es regular</b> (el automata deberia "
+            "recordar la primera mitad entera) ni <b>libre de contexto</b> (una pila resuelve "
+            "<code>w#w<sup>R</sup></code>, con la segunda mitad invertida, pero no en el mismo "
+            "orden). Por eso hace falta una MT: no hay modelo mas debil que lo decida. "
+            "La traza muestra la cinta, el cabezal entre corchetes y el simbolo de marcado.",
+        ))
         with gr.Row():
-            cpu_socket = gr.Textbox(value="AM5", label="Socket CPU")
-            mb_socket = gr.Textbox(value="AM5", label="Socket motherboard")
-            turing_button = gr.Button("Simular Maquina de Turing")
-        turing_output = gr.Textbox(label="Traza de Turing", lines=8)
+            cpu_socket = gr.Textbox(value="AM5", label="Socket del CPU")
+            mb_socket = gr.Textbox(value="AM5", label="Socket de la motherboard")
+            turing_button = gr.Button("Simular Maquina de Turing", elem_classes=["primary-action"])
+        turing_output = gr.Textbox(label="Traza de la cinta", lines=14)
+
+        gr.HTML(section(
+            "Complejidad y NP",
+            "Cuanto ahorra podar el espacio de busqueda",
+            "El mismo problema resuelto de dos formas: enumerando todas las combinaciones, y "
+            "descartando ramas apenas violan una regla. La columna <code>mismo_resultado</code> "
+            "confirma que la poda no cambia el optimo, solo el camino. Con 5 componentes por "
+            "categoria la enumeracion completa ya tarda segundos; por encima se saltea sola.",
+        ))
         with gr.Row():
             experiment_size = gr.Slider(1, 5, value=4, step=1, label="Componentes por categoria")
             experiment_budget = gr.Number(value=1500, precision=0, label="Presupuesto")
-            experiment_button = gr.Button("Medir complejidad")
-        experiment_table = gr.Dataframe(label="Experimento")
+            experiment_button = gr.Button("Medir complejidad", elem_classes=["primary-action"])
+        experiment_table = gr.Dataframe(label="Resultados del experimento")
 
     ui_outputs = [selection_state, step_state, progress, step_header, component_choice, selected_detail, build_panel, expert_panel]
     component_choice.change(select_component, [component_choice, selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
@@ -933,6 +1448,15 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     use_case.change(refresh_config, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     min_budget.change(refresh_config, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     max_budget.change(refresh_config, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
+
+    assistant_input.submit(
+        chat,
+        [assistant_input, chatbot, selection_state, use_case, min_budget, max_budget],
+        [chatbot, assistant_input],
+    )
+    # El texto del boton de ejemplo se copia al cuadro de la pregunta.
+    for example_button in (ex_missing, ex_next, ex_budget, ex_valid):
+        example_button.click(lambda text: text, example_button, assistant_input)
 
     editor_category.change(category_table, editor_category, components_table)
     editor_category.change(component_template, editor_category, component_json)
