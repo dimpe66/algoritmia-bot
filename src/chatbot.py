@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+import re
 import unicodedata
 
 from src.expert_engine import CATEGORIES, CATEGORY_LABELS, USE_PROFILES
@@ -69,6 +70,117 @@ USE_SYNONYMS: dict[str, tuple[str, ...]] = {
     "Trabajo intensivo": ("trabajo intensivo", "trabajo pesado", "trabajar", "trabajo"),
     "Uso general": ("uso general", "general", "todo un poco", "navegar"),
 }
+
+
+# Atributos que se pueden preguntar de un componente. El multiplicador real del
+# bot son las entidades, no las intenciones: un solo handler sobre 8 categorias
+# y ~15 atributos cubre mas preguntas que diez handlers sueltos.
+ATTRIBUTE_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "socket": ("que socket", "socket", "zocalo"),
+    "tdp": ("cuanto consume", "consumo", "tdp"),
+    "price": ("cuanto cuesta", "cuanto sale", "cuanto vale", "precio"),
+    "vram_gb": ("cuanta vram", "vram", "memoria de video"),
+    "cores": ("nucleos", "cores"),
+    "threads": ("hilos", "threads"),
+    "ram_type": ("tipo de ram", "que ddr", "ddr"),
+    "capacity_gb": ("capacidad", "cuantos gb", "cuanta capacidad"),
+    "speed_mhz": ("velocidad", "frecuencia", "mhz"),
+    "wattage": ("potencia", "cuantos watts"),
+    "form_factor": ("form factor", "formato"),
+    "length_mm": ("cuanto mide", "largo", "longitud"),
+    "height_mm": ("altura", "cuan alto"),
+    "max_tdp": ("cuanto disipa", "tdp maximo"),
+    "score": ("score", "puntaje", "rendimiento"),
+    "power_connector": ("conector", "que conector"),
+    "max_ram_gb": ("ram maxima", "cuanta ram soporta"),
+}
+
+# Como se lee cada atributo en una respuesta. Sin esto las respuestas mezclaban
+# castellano con los nombres de campo del JSON.
+ATTRIBUTE_LABELS: dict[str, str] = {
+    "price": "precio", "brand": "marca", "socket": "socket", "cores": "nucleos",
+    "threads": "hilos", "tdp": "consumo", "score": "score",
+    "gaming_score": "score gaming", "productivity_score": "score de productividad",
+    "integrated_gpu": "GPU integrada", "ram_type": "tipo de RAM",
+    "max_ram_gb": "RAM maxima", "form_factor": "formato", "pcie": "PCIe",
+    "m2_slots": "slots M.2", "storage_interfaces": "interfaces de disco",
+    "capacity_gb": "capacidad", "speed_mhz": "velocidad", "modules": "modulos",
+    "vram_gb": "VRAM", "length_mm": "largo", "power_connector": "conector",
+    "storage_type": "tipo", "interface": "interfaz", "speed_score": "score de velocidad",
+    "wattage": "potencia", "certification": "certificacion", "gpu_connectors": "conectores",
+    "supported_motherboards": "formatos que acepta", "max_gpu_length_mm": "largo maximo de GPU",
+    "max_cooler_height_mm": "altura maxima de cooler", "psu_form_factors": "fuentes que acepta",
+    "supported_sockets": "sockets", "max_tdp": "TDP maximo", "height_mm": "altura",
+}
+
+
+def attribute_label(attribute: str) -> str:
+    return ATTRIBUTE_LABELS.get(attribute, attribute.replace("_", " "))
+
+
+# Con que atributo se compara un numero segun la unidad y la categoria.
+UNIT_ATTRIBUTE: dict[str, dict[str, str]] = {
+    "precio": {category: "price" for category in CATEGORIES},
+    "w": {"cpu": "tdp", "gpu": "tdp", "psu": "wattage", "cooler": "max_tdp"},
+    "gb": {"ram": "capacity_gb", "storage": "capacity_gb", "gpu": "vram_gb", "motherboard": "max_ram_gb"},
+    "mm": {"gpu": "length_mm", "cooler": "height_mm", "case": "max_gpu_length_mm"},
+}
+
+# Palabras que aparecen en los nombres de modelo y no sirven para identificar
+# un componente concreto ("memoria", "video"...). Sin esto, "la memoria" se
+# resolveria a un modelo cualquiera que tenga esa palabra.
+SPANS_AMBIGUOS = {
+    "de", "la", "el", "los", "las", "un", "una", "que", "para", "con", "por",
+    "gb", "ram", "gpu", "cpu", "video", "memoria", "placa", "fuente", "disco",
+    "pro", "plus", "mas", "core", "ti", "super",
+}
+
+# Orden de los argumentos de cada hecho en generated_facts.pl. Sirve para armar
+# consultas Prolog al vuelo: para preguntar el socket de un CPU se genera
+# cpu('ryzen_7_7700', _, _, Valor, _, _, _, _, _).
+FACT_FIELDS: dict[str, tuple[str, ...]] = {
+    "cpu": ("id", "brand", "model", "socket", "cores", "threads", "tdp", "score", "price"),
+    "motherboard": ("id", "brand", "model", "socket", "ram_type", "max_ram_gb", "form_factor", "storage_interfaces"),
+    "ram": ("id", "brand", "model", "ram_type", "capacity_gb", "price"),
+    "gpu": ("id", "model", "vram_gb", "score", "tdp", "length_mm", "power_connector"),
+    "storage": ("id", "model", "storage_type", "interface", "price"),
+    "psu": ("id", "brand", "model", "wattage", "form_factor", "gpu_connectors"),
+    "case": ("id", "brand", "model", "supported_motherboards", "max_gpu_length_mm", "max_cooler_height_mm", "psu_form_factors"),
+    "cooler": ("id", "brand", "model", "supported_sockets", "max_tdp", "height_mm"),
+}
+
+# Lo que no entra en el hecho principal vive en un hecho auxiliar:
+# (categoria, atributo) -> (predicado, aridad, posicion del valor).
+AUX_FACTS: dict[tuple[str, str], tuple[str, int, int]] = {
+    ("cpu", "gaming_score"): ("cpu_scores", 3, 1),
+    ("cpu", "productivity_score"): ("cpu_scores", 3, 2),
+    ("storage", "capacity_gb"): ("storage_capacidad", 2, 1),
+    ("gpu", "vram_gb"): ("gpu_vram", 2, 1),
+}
+
+
+def attribute_goal(category: str, component_id: str, attribute: str, variable: str = "Valor") -> str:
+    """Consulta Prolog para un atributo concreto, generada a partir del esquema."""
+    fields = FACT_FIELDS.get(category, ())
+    if attribute in fields:
+        args = ["_"] * len(fields)
+        args[0] = f"'{component_id}'" if component_id else "Id"
+        args[fields.index(attribute)] = variable
+        return f"{category}({', '.join(args)})"
+    auxiliar = AUX_FACTS.get((category, attribute))
+    if auxiliar:
+        predicado, aridad, posicion = auxiliar
+        args = ["_"] * aridad
+        args[0] = f"'{component_id}'" if component_id else "Id"
+        args[posicion] = variable
+        return f"{predicado}({', '.join(args)})"
+    return ""
+
+
+COMPARADORES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("menos de", "menor a", "por debajo de", "hasta", "no mas de", "maximo"), "<="),
+    (("mas de", "mayor a", "por encima de", "desde", "al menos", "minimo"), ">="),
+)
 
 
 # --- Etapa 2: catalogo de intenciones ---------------------------------------
@@ -149,6 +261,28 @@ INTENTS: tuple[Intent, ...] = (
         description="si la configuracion completa es valida",
     ),
     Intent(
+        "consultar_atributo",
+        {"cuanto": 2, "cuanta": 2, "cuantos": 2, "cuantas": 2, "que socket": 4,
+         "que conector": 4, "que tipo": 3, "cuales son las specs": 4, "specs": 3,
+         "caracteristicas": 3, "datos de": 3},
+        boosted_by=("atributo", "componente"),
+        description="un atributo concreto de un componente",
+    ),
+    Intent(
+        "buscar_con_filtro",
+        {"menos de": 4, "mas de": 4, "hasta": 2, "por debajo de": 4, "por encima de": 4,
+         "al menos": 3, "mostrame": 3, "listame": 3, "cuales cuestan": 4, "baratas": 3, "baratos": 3},
+        boosted_by=("categoria", "filtro"),
+        description="componentes que cumplen un umbral numerico",
+    ),
+    Intent(
+        "comparar_componentes",
+        {"o la": 3, "o el": 3, "comparar": 4, "diferencia entre": 4, "cual es mejor": 4,
+         "versus": 4, " vs ": 4, "conviene mas": 4},
+        boosted_by=("componente",),
+        description="comparar dos componentes entre si",
+    ),
+    Intent(
         "resumen",
         {"resumen": 4, "como voy": 4, "como viene": 4, "estado": 3, "situacion": 3},
         description="un panorama general",
@@ -188,12 +322,22 @@ def normalize(text: str) -> str:
     return " ".join(limpio.split())
 
 
+def contiene_palabra(text: str, phrase: str) -> bool:
+    """Coincidencia por palabra completa, tolerando el plural.
+
+    Por subcadena, "vram" activaba la categoria RAM. Pero exigir la palabra
+    exacta dejaba afuera "GPUs", "fuentes" y "coolers", que es justo como se
+    pregunta cuando se buscan varios: se permite una s o es al final.
+    """
+    return re.search(r"\b" + re.escape(phrase) + r"(?:e?s)?\b", text) is not None
+
+
 def find_category(text: str) -> str | None:
     """Primera categoria mencionada, priorizando la expresion mas larga."""
     mejor: tuple[int, str] | None = None
     for category, synonyms in CATEGORY_SYNONYMS.items():
         for synonym in synonyms:
-            if synonym in text and (mejor is None or len(synonym) > mejor[0]):
+            if contiene_palabra(text, synonym) and (mejor is None or len(synonym) > mejor[0]):
                 mejor = (len(synonym), category)
     return mejor[1] if mejor else None
 
@@ -207,11 +351,51 @@ def find_use_case(text: str) -> str | None:
     return mejor[1] if mejor else None
 
 
+def find_attribute(text: str) -> str | None:
+    mejor: tuple[int, str] | None = None
+    for attribute, synonyms in ATTRIBUTE_SYNONYMS.items():
+        for synonym in synonyms:
+            if synonym in text and (mejor is None or len(synonym) > mejor[0]):
+                mejor = (len(synonym), attribute)
+    return mejor[1] if mejor else None
+
+
+def find_filter(text: str) -> tuple[str, int, str] | None:
+    """Un umbral numerico: (comparador, valor, unidad).
+
+    "gpus de menos de 300" -> ("<=", 300, "precio")
+    "fuentes de mas de 700 w" -> (">=", 700, "w")
+    """
+    for expresiones, comparador in COMPARADORES:
+        for expresion in expresiones:
+            posicion = text.find(expresion)
+            if posicion < 0:
+                continue
+            resto = text[posicion + len(expresion):].split()
+            for indice, palabra in enumerate(resto[:3]):
+                digitos = "".join(char for char in palabra if char.isdigit())
+                if not digitos:
+                    continue
+                cola = " ".join(resto[indice:indice + 2])
+                if "w" in cola.replace(digitos, "") and "gb" not in cola:
+                    unidad = "w"
+                elif "gb" in cola:
+                    unidad = "gb"
+                elif "mm" in cola:
+                    unidad = "mm"
+                else:
+                    unidad = "precio"
+                return comparador, int(digitos), unidad
+    return None
+
+
 class Chatbot:
     """Traduce preguntas en consultas al sistema experto."""
 
     def __init__(self, engine: "ExpertEngine") -> None:
         self.engine = engine
+        # De que se venia hablando, para preguntas de seguimiento.
+        self._memoria: dict[str, str] = {}
 
     # -- Etapas 1 a 3 --------------------------------------------------------
 
@@ -219,26 +403,102 @@ class Chatbot:
         text = normalize(message)
         slots: dict[str, str] = {}
 
+        componente = self.find_component(text)
+        if componente:
+            slots["componente"] = componente[1]
+            slots.setdefault("categoria", componente[0])
+
         category = find_category(text)
         if category:
             slots["categoria"] = category
         use_case = find_use_case(text)
         if use_case:
             slots["uso"] = use_case
+        attribute = find_attribute(text)
+        if attribute:
+            slots["atributo"] = attribute
+        umbral = find_filter(text)
+        if umbral:
+            slots["filtro"] = umbral
+
+
 
         scores: dict[str, int] = {}
         for intent in INTENTS:
             score = sum(weight for keyword, weight in intent.keywords.items() if keyword in text)
-            if score and any(slot in slots for slot in intent.boosted_by):
-                score += 2
+            # Dos puntos por cada entidad que esta intencion sabe aprovechar: mas
+            # evidencia, mas confianza. Es lo que hace que "cuanto cuesta el
+            # i9-13900K" sea una consulta de atributo y no del presupuesto.
+            if score:
+                score += 2 * sum(1 for slot in intent.boosted_by if slot in slots)
             if score:
                 scores[intent.name] = score
 
         if not scores:
+            # Seguimiento: "¿y el cooler?" no trae verbo, pero si una entidad.
+            # Se hereda la intencion anterior y se le aplica la entidad nueva.
+            anterior = self._memoria.get("intent")
+            if anterior and any(clave in slots for clave in ("categoria", "componente", "uso")):
+                slots["_texto"] = text
+                return Reading(anterior, 0, slots, scores)
             return Reading("ayuda", 0, slots, scores)
 
         best = max(scores.items(), key=lambda item: item[1])
+        slots["_texto"] = text
+        self._memoria["intent"] = best[0]
         return Reading(best[0], best[1], slots, scores)
+
+    def find_components(self, text: str, limite: int = 2) -> list[tuple[str, str]]:
+        """Todos los componentes nombrados, para poder comparar dos."""
+        encontrados: list[tuple[str, str]] = []
+        restante = text
+        for _ in range(limite):
+            hallado = self.find_component(restante)
+            if not hallado or hallado in encontrados:
+                break
+            encontrados.append(hallado)
+            item = self.engine.by_id(hallado[0], hallado[1])
+            if item:
+                # Se saca el modelo del texto para poder encontrar el siguiente.
+                for palabra in normalize(item["model"]).split():
+                    restante = restante.replace(palabra, " ")
+                restante = " ".join(restante.split())
+        return encontrados
+
+    def find_component(self, text: str) -> tuple[str, str] | None:
+        """Resuelve un componente concreto nombrado en la pregunta.
+
+        Prueba las secuencias de palabras mas largas primero y exige que la
+        coincidencia sea unica: si "4070" matchea dos modelos, no adivina.
+        """
+        entradas = [
+            (normalize(item["model"]), normalize(item["id"].replace("_", " ")), category, item["id"])
+            for category in CATEGORIES
+            for item in self.engine.components[category]
+        ]
+        palabras = text.split()
+        for largo in range(min(5, len(palabras)), 0, -1):
+            for inicio in range(len(palabras) - largo + 1):
+                tramo = " ".join(palabras[inicio:inicio + largo])
+                if len(tramo) < 3 or tramo in SPANS_AMBIGUOS:
+                    continue
+                if largo == 1 and tramo.isalpha() and len(tramo) < 5:
+                    continue
+                # Un numero suelto no identifica nada: "menos de 300" matcheaba
+                # el gabinete Q300L, y "100 mm" el Core i3-12100F.
+                if tramo.replace(" ", "").isdigit():
+                    continue
+                encontrados = {
+                    (category, identificador)
+                    for modelo, ident, category, identificador in entradas
+                    if tramo in modelo or tramo in ident
+                }
+                if len(encontrados) == 1:
+                    return next(iter(encontrados))
+        return None
+
+    def reset_memory(self) -> None:
+        self._memoria = {}
 
     # -- Etapa 4: consultar a Prolog ----------------------------------------
 
@@ -364,9 +624,19 @@ class Chatbot:
             return f"{objeto} **si es compatible**. Lo que verifique:\n" + \
                    "\n".join(f"- {check.message}" for check in checks) + cita
 
-        lineas = "\n".join(f"- {check.message}" for check in fallidos)
+        lineas = []
+        for check in fallidos:
+            lineas.append(f"- {check.message}")
+            # Los motivos los deduce prolog/knowledge_base.pl, no estan escritos
+            # en ningun lado: salen de negar la condicion que decide compatibilidad.
+            for atributo, requerido, disponible in self.engine.explain(check):
+                lineas.append(f"  - `{atributo}`: requiere **{requerido}**, disponible **{self._render(disponible)}**")
         cita = self._ask_prolog(fallidos[0].goal)[1] if fallidos[0].goal else ""
-        return f"**Por esto:**\n{lineas}{cita}"
+        return "**Por esto:**\n" + "\n".join(lineas) + cita
+
+    @staticmethod
+    def _render(valor) -> str:
+        return ", ".join(str(parte) for parte in valor) if isinstance(valor, list) else str(valor)
 
     def _answer_evaluar_adecuacion(self, reading, selection, use_case, min_budget, max_budget) -> str:
         objetivo = reading.slots.get("uso", use_case)
@@ -499,6 +769,98 @@ class Chatbot:
             for posicion, item in enumerate(top, start=1)
         )
         return f"La mejor {etiqueta} que te entra es **{top[0]['model']}**.\n{listado}\n\nOrdenadas {criterio}."
+
+    def _answer_consultar_atributo(self, reading, selection, use_case, min_budget, max_budget) -> str:
+        categoria = reading.slots.get("categoria")
+        component_id = reading.slots.get("componente") or (selection.get(categoria) if categoria else None)
+        if not component_id:
+            return ("Decime de que componente. Podes nombrarlo ('la RTX 4060') o elegirlo "
+                    "en el configurador y preguntarme por su categoria.")
+        # La categoria real es la del componente, aunque la pregunta mencione otra.
+        if reading.slots.get("componente"):
+            categoria = next(
+                (cat for cat in CATEGORIES if self.engine.by_id(cat, component_id)), categoria
+            )
+        elif not categoria:
+            categoria = next((cat for cat in CATEGORIES if self.engine.by_id(cat, component_id)), None)
+        item = self.engine.by_id(categoria, component_id) if categoria else None
+        if not item:
+            return "No encontre ese componente en el catalogo."
+
+        atributo = reading.slots.get("atributo")
+        if not atributo or atributo not in item:
+            visibles = [campo for campo in FACT_FIELDS.get(categoria, ()) if campo not in ("id", "model")]
+            resumen = " · ".join(f"{attribute_label(campo)}: {self._render(item[campo])}"
+                                 for campo in visibles if campo in item)
+            return f"**{item['model']}** — {resumen}"
+
+        # La consulta generada se muestra siempre: es la traduccion de la pregunta
+        # a logica, y vale aunque Prolog no este conectado. Lo que solo aparece
+        # con Prolog vivo es el resultado.
+        goal = attribute_goal(categoria, component_id, atributo)
+        valor = self._render(item[atributo])
+        cita = ""
+        if goal:
+            cita = f"\n\n`?- {goal}.`"
+            soluciones = self._solutions(goal, "Valor")
+            if soluciones:
+                cita += f"  →  **Valor = {soluciones[0]}**"
+        return f"**{item['model']}**: {attribute_label(atributo)} = **{valor}**.{cita}"
+
+    def _answer_buscar_con_filtro(self, reading, selection, use_case, min_budget, max_budget) -> str:
+        categoria = reading.slots.get("categoria")
+        umbral = reading.slots.get("filtro")
+        if not categoria:
+            return "Decime de que categoria. Por ejemplo: mostrame las GPUs de menos de 300."
+        if not umbral:
+            return "Decime el umbral. Por ejemplo: fuentes de mas de 700 w."
+
+        comparador, valor, unidad = umbral
+        atributo = UNIT_ATTRIBUTE.get(unidad, {}).get(categoria, "price")
+        cumplen = [
+            item for item in self.engine.components[categoria]
+            if atributo in item and (item[atributo] <= valor if comparador == "<=" else item[atributo] >= valor)
+        ]
+        etiqueta = CATEGORY_LABELS[categoria]
+        nombre = attribute_label(atributo)
+        signo = "hasta" if comparador == "<=" else "desde"
+        if not cumplen:
+            return f"Ningun componente de {etiqueta} tiene {nombre} {signo} {valor}."
+
+        cumplen.sort(key=lambda item: item[atributo], reverse=comparador == ">=")
+        listado = "\n".join(
+            f"- {item['model']} — {nombre} {item[atributo]}"
+            + ("" if atributo == "price" else f" · ${item['price']}")
+            for item in cumplen[:6]
+        )
+        resto = f"\n…y {len(cumplen) - 6} mas." if len(cumplen) > 6 else ""
+        plural = etiqueta if etiqueta.endswith("s") else etiqueta + "s"
+
+        # La misma consulta, generada para Prolog.
+        goal = attribute_goal(categoria, "", atributo)
+        # En Prolog el operador es =< , no <=. Generar la consulta mal la haria
+        # inejecutable, que es peor que no mostrarla.
+        operador = "=<" if comparador == "<=" else ">="
+        cita = f"\n\n`?- {goal}, Valor {operador} {valor}.`" if goal else ""
+        return f"**{len(cumplen)}** {plural} con {nombre} {signo} {valor}:\n{listado}{resto}{cita}"
+
+    def _answer_comparar_componentes(self, reading, selection, use_case, min_budget, max_budget) -> str:
+        encontrados = self.find_components(reading.slots.get("_texto", ""))
+        if len(encontrados) < 2:
+            return ("Nombrame los dos componentes que queres comparar. "
+                    "Por ejemplo: que conviene mas, la RTX 4060 o la RX 7600?")
+        (cat_a, id_a), (cat_b, id_b) = encontrados[:2]
+        a = self.engine.by_id(cat_a, id_a)
+        b = self.engine.by_id(cat_b, id_b)
+        if cat_a != cat_b:
+            return f"**{a['model']}** y **{b['model']}** son de categorias distintas, no tiene sentido compararlos."
+
+        campos = [campo for campo in FACT_FIELDS.get(cat_a, ()) if campo not in ("id", "model", "brand")]
+        filas = [f"| Atributo | {a['model']} | {b['model']} |", "|---|---|---|"]
+        for campo in campos:
+            if campo in a and campo in b:
+                filas.append(f"| {attribute_label(campo)} | {self._render(a[campo])} | {self._render(b[campo])} |")
+        return "\n".join(filas)
 
     def _answer_resumen(self, reading, selection, use_case, min_budget, max_budget) -> str:
         return self.engine.summary(selection, use_case, min_budget, max_budget)

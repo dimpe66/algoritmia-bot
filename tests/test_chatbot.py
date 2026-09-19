@@ -10,7 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from src.chatbot import INTENTS, Chatbot, find_category, find_use_case, normalize
+from src.chatbot import (
+    INTENTS, Chatbot, attribute_goal, find_attribute, find_category,
+    find_filter, find_use_case, normalize,
+)
 from src.expert_engine import ExpertEngine
 
 
@@ -24,8 +27,9 @@ COMPLETA_CON_PROBLEMA = {
 RECIEN_EMPEZADA = {"cpu": "ryzen_7_7700"}
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def bot() -> Chatbot:
+    """Uno nuevo por prueba: el bot recuerda la intencion del turno anterior."""
     return Chatbot(ExpertEngine(ROOT / "data" / "components.json"))
 
 
@@ -203,3 +207,147 @@ def test_every_intent_is_documented():
     for intent in INTENTS:
         assert intent.description, intent.name
         assert intent.keywords, intent.name
+
+
+# --- Entidades nuevas: atributo, componente, filtro --------------------------
+
+@pytest.mark.parametrize("texto,esperado", [
+    ("que socket usa", "socket"),
+    ("cuanto consume", "tdp"),
+    ("cuanta vram tiene", "vram_gb"),
+    ("cuanto cuesta", "price"),
+    ("cuantos nucleos", "cores"),
+    ("nada de eso", None),
+])
+def test_finds_the_attribute(texto: str, esperado):
+    assert find_attribute(normalize(texto)) == esperado
+
+
+def test_vram_is_not_read_as_the_ram_category():
+    """Por subcadena, 'vram' activaba la categoria RAM."""
+    texto = normalize("cuanta vram tiene la RX 7900 XT?")
+
+    assert find_attribute(texto) == "vram_gb"
+    assert find_category(texto) is None
+
+
+@pytest.mark.parametrize("texto,esperado", [
+    ("las GPUs de menos de 300", ("<=", 300, "precio")),
+    ("fuentes de mas de 700 w", (">=", 700, "w")),
+    ("coolers de menos de 100 mm", ("<=", 100, "mm")),
+    ("memorias de al menos 32 gb", (">=", 32, "gb")),
+    ("una placa cualquiera", None),
+])
+def test_finds_the_numeric_filter(texto: str, esperado):
+    assert find_filter(normalize(texto)) == esperado
+
+
+def test_plurals_still_match_the_category():
+    """Exigir la palabra exacta dejaba afuera justo como se pregunta en plural."""
+    for texto in ("las gpus", "las fuentes", "los coolers", "las memorias"):
+        assert find_category(normalize(texto)) is not None, texto
+
+
+@pytest.mark.parametrize("pregunta,esperado", [
+    ("que socket usa el Ryzen 9 7900X?", ("cpu", "ryzen_9_7900x")),
+    ("cuanto consume la RTX 4090?", ("gpu", "rtx_4090")),
+    ("la Fury Beast 16GB DDR5", ("ram", "kingston_16_ddr5")),
+])
+def test_resolves_a_component_by_name(bot: Chatbot, pregunta: str, esperado):
+    assert bot.find_component(normalize(pregunta)) == esperado
+
+
+def test_a_bare_number_does_not_identify_a_component(bot: Chatbot):
+    """'menos de 300' matcheaba el gabinete Q300L; '100 mm', el i3-12100F."""
+    assert bot.find_component(normalize("mostrame las gpus de menos de 300")) is None
+    assert bot.find_component(normalize("coolers de menos de 100 mm")) is None
+
+
+# --- Consultas Prolog generadas ---------------------------------------------
+
+@pytest.mark.parametrize("categoria,identificador,atributo,esperado", [
+    ("cpu", "ryzen_9_7900x", "socket", "cpu('ryzen_9_7900x', _, _, Valor, _, _, _, _, _)"),
+    ("gpu", "rtx_4090", "tdp", "gpu('rtx_4090', _, _, _, Valor, _, _)"),
+    ("psu", "seasonic_750w", "wattage", "psu('seasonic_750w', _, _, Valor, _, _)"),
+    ("storage", "samsung_980_2tb", "capacity_gb", "storage_capacidad('samsung_980_2tb', Valor)"),
+    ("cpu", "i9_13900k", "productivity_score", "cpu_scores('i9_13900k', _, Valor)"),
+])
+def test_builds_the_prolog_goal_for_an_attribute(categoria, identificador, atributo, esperado):
+    assert attribute_goal(categoria, identificador, atributo) == esperado
+
+
+def test_unknown_attribute_yields_no_goal():
+    assert attribute_goal("cpu", "ryzen_7_7700", "color") == ""
+
+
+# --- Intenciones nuevas ------------------------------------------------------
+
+@pytest.mark.parametrize("pregunta,esperada", [
+    ("que socket usa el Ryzen 9 7900X?", "consultar_atributo"),
+    ("cuanto consume la RTX 4090?", "consultar_atributo"),
+    ("cuanto cuesta el i9-13900K?", "consultar_atributo"),
+    ("mostrame las GPUs de menos de 300", "buscar_con_filtro"),
+    ("que fuentes hay de mas de 700 w?", "buscar_con_filtro"),
+    ("que conviene mas, la RTX 4060 o la RX 7600?", "comparar_componentes"),
+])
+def test_recognises_the_new_intents(bot: Chatbot, pregunta: str, esperada: str):
+    assert bot.interpret(pregunta).intent == esperada, bot.interpret(pregunta).scores
+
+
+def test_asking_the_price_of_a_named_part_is_not_a_budget_question(bot: Chatbot):
+    """'cuanto cuesta' esta en las dos intenciones; la entidad desempata."""
+    lectura = bot.interpret("cuanto cuesta el i9-13900K?")
+
+    assert lectura.intent == "consultar_atributo"
+    assert lectura.slots["componente"] == "i9_13900k"
+
+
+def test_answers_an_attribute_question_with_the_value_and_the_query(bot: Chatbot):
+    respuesta = bot.reply("que socket usa el Ryzen 9 7900X?", {}, "Gaming", 900, 1500)
+
+    assert "AM5" in respuesta
+    assert "cpu('ryzen_9_7900x'" in respuesta
+
+
+def test_filters_a_category_by_a_threshold(bot: Chatbot):
+    respuesta = bot.reply("mostrame las GPUs de menos de 300", {}, "Gaming", 900, 1500)
+
+    assert "GT 1030" in respuesta
+    assert "RTX 4090" not in respuesta
+
+
+def test_compares_two_components_in_a_table(bot: Chatbot):
+    respuesta = bot.reply("que conviene mas, la RTX 4060 o la RX 7600?", {}, "Gaming", 900, 1500)
+
+    assert "RTX 4060" in respuesta and "RX 7600" in respuesta
+    assert respuesta.count("|") > 8, "deberia ser una tabla"
+
+
+def test_refuses_to_compare_across_categories(bot: Chatbot):
+    respuesta = bot.reply("comparar la RTX 4060 con el Ryzen 9 7900X", {}, "Gaming", 900, 1500)
+
+    assert "categorias distintas" in respuesta
+
+
+# --- Seguimiento -------------------------------------------------------------
+
+def test_a_follow_up_inherits_the_previous_intent(bot: Chatbot):
+    """'¿y el cooler?' no trae verbo: hereda la intencion y cambia la entidad."""
+    completa = {
+        "cpu": "ryzen_7_7700", "motherboard": "msi_b650", "ram": "kingston_16_ddr4",
+        "gpu": "gt_1030", "storage": "kingston_nv2_1tb", "psu": "corsair_650w",
+        "case": "nzxt_h5_flow", "cooler": "hyper_212",
+    }
+    bot.reply("por que esta RAM no es compatible?", completa, "Gaming", 900, 1500)
+
+    lectura = bot.interpret("y el cooler?")
+
+    assert lectura.intent == "explicar_incompatibilidad"
+    assert lectura.slots["categoria"] == "cooler"
+
+
+def test_memory_can_be_cleared(bot: Chatbot):
+    bot.interpret("por que esta RAM no es compatible?")
+    bot.reset_memory()
+
+    assert bot.interpret("y el cooler?").intent == "ayuda"

@@ -5,6 +5,7 @@ from itertools import product
 import json
 import math
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,21 @@ USE_PROFILES = {
     "Programacion": {"cpu": 110, "gpu": 0, "ram": 16, "storage": 1000, "weights": {"cpu": 2.5, "gpu": 0.5, "ram": 1.5, "storage": 1}},
     "Uso general": {"cpu": 80, "gpu": 0, "ram": 8, "storage": 500, "weights": {"cpu": 1.5, "gpu": 0.5, "ram": 1, "storage": 1}},
 }
+
+
+def use_atom(use_case: str) -> str:
+    """Nombre de un uso como atomo Prolog: 'CAD / modelado 3D' -> cad_modelado_3d."""
+    limpio = "".join(
+        char if char.isalnum() else " "
+        for char in unicodedata.normalize("NFD", use_case.lower())
+        if unicodedata.category(char) != "Mn"
+    )
+    return "_".join(limpio.split())
+
+
+# Ida y vuelta entre el nombre que ve el usuario y el atomo que usa Prolog.
+USE_ATOMS: dict[str, str] = {name: use_atom(name) for name in USE_PROFILES}
+USE_FROM_ATOM: dict[str, str] = {atom: name for name, atom in USE_ATOMS.items()}
 
 
 # Esquema de cada categoria: (campo, tipo, etiqueta, ayuda).
@@ -151,6 +167,7 @@ class Check:
     kind: str = "compatibilidad"
     categories: tuple[str, ...] = ()
     goal: str = ""  # la meta Prolog que decide esta regla
+    why_goal: str = ""  # el termino para por_que_incompatible/4 o por_que_inadecuado/4
 
 
 class ExpertEngine:
@@ -286,75 +303,85 @@ class ExpertEngine:
         cooler = selected.get("cooler")
         atom = self._atom
 
-        def add(categories: tuple[str, ...], python_ok: bool, goal: str, detail: str) -> None:
+        def add(categories: tuple[str, ...], python_ok: bool, goal: str, pair: str, detail: str) -> None:
             if focus is not None and focus not in categories:
                 return
             ok = self._decide(python_ok, goal, use_prolog)
-            checks.append(self._check(ok, detail, categories, goal))
+            checks.append(self._check(ok, detail, categories, goal, pair))
 
         if cpu and mb:
             add(("cpu", "motherboard"),
                 cpu["socket"] == mb["socket"],
                 f'compatible_cpu_mb({atom(cpu["id"])}, {atom(mb["id"])})',
+                f'cpu_mb({atom(cpu["id"])}, {atom(mb["id"])})',
                 f'CPU {cpu["model"]} usa socket {cpu["socket"]}; motherboard {mb["model"]} usa {mb["socket"]}.')
         if mb and ram:
             add(("motherboard", "ram"),
                 mb["ram_type"] == ram["ram_type"] and ram["capacity_gb"] <= mb["max_ram_gb"],
                 f'compatible_mb_ram({atom(mb["id"])}, {atom(ram["id"])})',
+                f'mb_ram({atom(mb["id"])}, {atom(ram["id"])})',
                 f'RAM {ram["model"]}: {ram["ram_type"]}, {ram["capacity_gb"]} GB. Motherboard: {mb["ram_type"]}, max {mb["max_ram_gb"]} GB.')
         if mb and storage:
             add(("motherboard", "storage"),
                 storage["interface"] in mb["storage_interfaces"],
                 f'compatible_storage_mb({atom(storage["id"])}, {atom(mb["id"])})',
+                f'storage_mb({atom(storage["id"])}, {atom(mb["id"])})',
                 f'Storage {storage["model"]} usa {storage["interface"]}; motherboard soporta {", ".join(mb["storage_interfaces"])}.')
         if mb and case:
             add(("motherboard", "case"),
                 mb["form_factor"] in case["supported_motherboards"],
                 f'compatible_mb_case({atom(mb["id"])}, {atom(case["id"])})',
+                f'mb_case({atom(mb["id"])}, {atom(case["id"])})',
                 f'Motherboard {mb["form_factor"]}; gabinete soporta {", ".join(case["supported_motherboards"])}.')
         if gpu and case:
             add(("gpu", "case"),
                 gpu["length_mm"] <= case["max_gpu_length_mm"],
                 f'compatible_gpu_case({atom(gpu["id"])}, {atom(case["id"])})',
+                f'gpu_case({atom(gpu["id"])}, {atom(case["id"])})',
                 f'GPU mide {gpu["length_mm"]} mm; gabinete permite hasta {case["max_gpu_length_mm"]} mm.')
         if cpu and cooler:
             add(("cpu", "cooler"),
                 cpu["socket"] in cooler["supported_sockets"] and cpu["tdp"] <= cooler["max_tdp"],
                 f'compatible_cpu_cooler({atom(cpu["id"])}, {atom(cooler["id"])})',
+                f'cpu_cooler({atom(cpu["id"])}, {atom(cooler["id"])})',
                 f'CPU {cpu["socket"]}, {cpu["tdp"]} W; cooler soporta {", ".join(cooler["supported_sockets"])} y hasta {cooler["max_tdp"]} W.')
         if cooler and case:
             add(("cooler", "case"),
                 cooler["height_mm"] <= case["max_cooler_height_mm"],
                 f'compatible_cooler_case({atom(cooler["id"])}, {atom(case["id"])})',
+                f'cooler_case({atom(cooler["id"])}, {atom(case["id"])})',
                 f'Cooler mide {cooler["height_mm"]} mm; gabinete permite hasta {case["max_cooler_height_mm"]} mm.')
         if psu:
             required = self.required_wattage(selection)
             add(("cpu", "gpu", "psu"),
                 psu["wattage"] >= required,
                 f'psu_suficiente({atom(selection.get("cpu"))}, {atom(selection.get("gpu"))}, {atom(psu["id"])})',
+                f'psu_potencia({atom(selection.get("cpu"))}, {atom(selection.get("gpu"))}, {atom(psu["id"])})',
                 f'Fuente de {psu["wattage"]} W; consumo estimado del sistema: {required} W (incluye 20% de margen).')
         if gpu and psu:
             add(("gpu", "psu"),
                 gpu["power_connector"] in psu["gpu_connectors"],
                 f'psu_conector_ok({atom(gpu["id"])}, {atom(psu["id"])})',
+                f'gpu_psu({atom(gpu["id"])}, {atom(psu["id"])})',
                 f'GPU {gpu["model"]} requiere conector {gpu["power_connector"]}; la fuente ofrece {", ".join(psu["gpu_connectors"])}.')
         if psu and case:
             add(("psu", "case"),
                 psu["form_factor"] in case["psu_form_factors"],
                 f'compatible_psu_case({atom(psu["id"])}, {atom(case["id"])})',
+                f'psu_case({atom(psu["id"])}, {atom(case["id"])})',
                 f'Fuente {psu["form_factor"]}; gabinete soporta {", ".join(case["psu_form_factors"])}.')
 
         return checks
 
-    def _check(self, ok: bool, detail: str, categories: tuple[str, ...] = (), goal: str = "") -> Check:
+    def _check(self, ok: bool, detail: str, categories: tuple[str, ...] = (), goal: str = "", why_goal: str = "") -> Check:
         prefix = "OK" if ok else "Incompatible"
-        return Check(ok, f"{prefix}: {detail}", "compatibilidad", categories, goal)
+        return Check(ok, f"{prefix}: {detail}", "compatibilidad", categories, goal, why_goal)
 
-    def _adequacy_check(self, ok: bool, detail: str) -> Check:
+    def _adequacy_check(self, ok: bool, detail: str, why_goal: str = "") -> Check:
         """La adecuacion no es compatibilidad: un componente puede funcionar
         perfectamente y aun asi no ser el indicado para el uso elegido."""
         prefix = "Adecuado" if ok else "Poco adecuado"
-        return Check(ok, f"{prefix}: {detail}", "adecuacion", (), "")
+        return Check(ok, f"{prefix}: {detail}", "adecuacion", (), "", why_goal)
 
     def is_compatible(self, selection: dict[str, str | None], use_prolog: bool = True) -> bool:
         return all(check.ok for check in self.compatibility_checks(selection, use_prolog=use_prolog))
@@ -385,6 +412,7 @@ class ExpertEngine:
 
     def adequacy(self, selection: dict[str, str | None], use_case: str) -> list[Check]:
         profile = USE_PROFILES.get(use_case, USE_PROFILES["Uso general"])
+        uso = USE_ATOMS.get(use_case, "uso_general")
         selected = self.selected_components(selection)
         checks: list[Check] = []
         cpu = selected.get("cpu")
@@ -394,17 +422,58 @@ class ExpertEngine:
 
         if cpu:
             score = cpu.get("productivity_score", cpu.get("score", 0))
-            checks.append(self._adequacy_check(score >= profile["cpu"], f'CPU {cpu["model"]}: score {score}; recomendado para {use_case}: {profile["cpu"]}+.'))
+            checks.append(self._adequacy_check(
+                score >= profile["cpu"],
+                f'CPU {cpu["model"]}: score {score}; recomendado para {use_case}: {profile["cpu"]}+.',
+                f"cpu_para({uso}, '{cpu['id']}')",
+            ))
         if ram:
-            checks.append(self._adequacy_check(ram["capacity_gb"] >= profile["ram"], f'RAM {ram["capacity_gb"]} GB; recomendado para {use_case}: {profile["ram"]} GB o mas.'))
+            checks.append(self._adequacy_check(
+                ram["capacity_gb"] >= profile["ram"],
+                f'RAM {ram["capacity_gb"]} GB; recomendado para {use_case}: {profile["ram"]} GB o mas.',
+                f"ram_para({uso}, '{ram['id']}')",
+            ))
         if storage:
-            checks.append(self._adequacy_check(storage["capacity_gb"] >= profile["storage"], f'Storage {storage["capacity_gb"]} GB; recomendado para {use_case}: {profile["storage"]} GB o mas.'))
+            checks.append(self._adequacy_check(
+                storage["capacity_gb"] >= profile["storage"],
+                f'Storage {storage["capacity_gb"]} GB; recomendado para {use_case}: {profile["storage"]} GB o mas.',
+                f"storage_para({uso}, '{storage['id']}')",
+            ))
         if profile["gpu"] > 0:
             if gpu:
-                checks.append(self._adequacy_check(gpu["score"] >= profile["gpu"], f'GPU {gpu["model"]}: score {gpu["score"]}; recomendado para {use_case}: {profile["gpu"]}+.'))
+                checks.append(self._adequacy_check(
+                    gpu["score"] >= profile["gpu"],
+                    f'GPU {gpu["model"]}: score {gpu["score"]}; recomendado para {use_case}: {profile["gpu"]}+.',
+                    f"gpu_para({uso}, '{gpu['id']}')",
+                ))
             else:
-                checks.append(self._adequacy_check(False, f'para {use_case} conviene seleccionar una GPU dedicada.'))
+                checks.append(self._adequacy_check(
+                    False, f'para {use_case} conviene seleccionar una GPU dedicada.'
+                ))
         return checks
+
+    def explain(self, check: Check) -> list[tuple[str, Any, Any]]:
+        """Los motivos del fallo, preguntandoselos a Prolog.
+
+        Devuelve (atributo, requerido, disponible). Por backtracking puede haber
+        mas de uno: un cooler puede fallar por socket y por disipacion a la vez.
+        El motivo no esta escrito en ningun lado; sale de negar la condicion que
+        decide la compatibilidad, en prolog/knowledge_base.pl.
+
+        Lista vacia si Prolog no esta disponible: la interfaz sigue mostrando el
+        mensaje que arma Python.
+        """
+        if check.ok or not check.why_goal or not self.prolog_available:
+            return []
+        predicado = "por_que_incompatible" if check.kind == "compatibilidad" else "por_que_inadecuado"
+        try:
+            answers = self.bridge.query(f"{predicado}({check.why_goal}, Atributo, Requerido, Disponible)")
+        except Exception:
+            return []
+        return [
+            (str(answer["Atributo"]), answer["Requerido"], answer["Disponible"])
+            for answer in answers
+        ]
 
     def adequacy_penalty(self, selection: dict[str, str | None], use_case: str) -> int:
         """Penalizacion por adecuacion, sin construir los mensajes de texto.

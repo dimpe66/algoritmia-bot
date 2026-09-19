@@ -1457,16 +1457,18 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     with gr.Tab("Asistente"):
         gr.HTML(tab_intro(
             "Asistente",
-            "Un bot de intenciones, <b>sin modelo de lenguaje</b>. Cada pregunta pasa por tres "
-            "etapas: se normaliza el texto, se puntuan todas las intenciones y gana la de mayor "
-            "puntaje, y se extrae de que componente y de que uso le estas hablando. Con eso arma "
-            "una consulta al sistema experto — a Prolog cuando corresponde — y redacta la respuesta. "
-            "Marca la casilla de abajo para ver como interpreto cada pregunta.",
+            "Un bot de intenciones, <b>sin modelo de lenguaje</b>. Cada pregunta se normaliza, "
+            "se puntuan todas las intenciones y gana la de mayor puntaje, y se extrae de que "
+            "componente, categoria, atributo o uso le estas hablando. Con eso <b>arma una consulta "
+            "Prolog al vuelo</b> y redacta la respuesta citando la consulta que la respalda. "
+            "Marca la casilla para ver las etapas en vivo.",
             [
-                ("por que esta RAM no es compatible?", "Explica el conflicto y cita la regla Prolog"),
-                ("cual es la mejor placa de video que me entra?", "Recomienda dentro de lo que sobra"),
+                ("que socket usa el Ryzen 9 7900X?", "Genera cpu('ryzen_9_7900x', _, _, Valor, …)"),
+                ("mostrame las GPUs de menos de 300", "Filtro numerico traducido a una comparacion"),
+                ("que conviene mas, la RTX 4060 o la RX 7600?", "Compara dos componentes atributo por atributo"),
+                ("por que esta RAM no es compatible?", "El motivo lo deduce la base de conocimiento"),
                 ("esta PC sirve para edicion de video?", "Evalua contra ese uso, no el del desplegable"),
-                ("que motherboards me sirven?", "Lista lo compatible, o dice que lo bloquea"),
+                ("y el cooler?", "Preguntas de seguimiento: hereda la intencion anterior"),
             ],
         ))
         chatbot = gr.Chatbot(label="Conversacion", height=420)
@@ -1477,9 +1479,10 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
         explain_toggle = gr.Checkbox(value=False, label="Mostrar como interpreto la pregunta")
         with gr.Row(elem_classes=["example-row"]):
             ex_missing = gr.Button("Que componentes me faltan?")
-            ex_next = gr.Button("Que componente deberia elegir ahora?")
             ex_incompat = gr.Button("Por que esta RAM no es compatible?")
-            ex_best = gr.Button("Cual es la mejor placa de video que me entra?")
+            ex_attr = gr.Button("Que socket usa el Ryzen 9 7900X?")
+            ex_filter = gr.Button("Mostrame las GPUs de menos de 300")
+            ex_compare = gr.Button("Que conviene mas, la RTX 4060 o la RX 7600?")
             ex_use = gr.Button("Esta PC sirve para edicion de video?")
 
     with gr.Tab("Base de componentes"):
@@ -1608,7 +1611,7 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
         [chatbot, assistant_input],
     )
     # Los ejemplos se mandan directo, sin pasar por el cuadro de texto.
-    for example_button in (ex_missing, ex_next, ex_incompat, ex_best, ex_use):
+    for example_button in (ex_missing, ex_incompat, ex_attr, ex_filter, ex_compare, ex_use):
         example_button.click(
             chat,
             [example_button, chatbot, selection_state, use_case, min_budget, max_budget, explain_toggle],

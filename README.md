@@ -7,8 +7,8 @@ Primera iteracion funcional del TP de Logica y Algoritmia. La app permite selecc
 - Configurador libre de CPU, motherboard, RAM, GPU, storage, fuente, gabinete y cooler.
 - Interfaz guiada paso a paso con progreso visual, tarjetas de estado y diagnostico lateral.
 - Filtros dinamicos para ocultar opciones incompatibles con lo ya seleccionado.
-- Validacion explicada: socket, DDR, storage, gabinete, fuente, cooler y conectores de GPU.
-- Adecuacion por tipo de uso: gaming, estudio, trabajo, edicion, CAD, simulacion, programacion y uso general.
+- Validacion explicada: el motivo de cada incompatibilidad lo deduce Prolog (`por_que_incompatible/4`), no esta escrito en el codigo.
+- Adecuacion por tipo de uso (gaming, estudio, trabajo, edicion, CAD, simulacion, programacion, uso general), con las reglas en Prolog y los umbrales como hechos generados.
 - Recomendacion automatica de build dentro del presupuesto, con busqueda por backtracking y poda (la fuerza bruta queda como referencia para el experimento).
 - Asistente por intenciones, sin modelo de lenguaje: normaliza el texto, puntua once intenciones y gana la de mayor puntaje, extrae de que componente y de que uso habla la pregunta, y traduce eso en consultas al motor experto.
 - Editor de componentes sobre `data/components.json` (57 componentes, con incompatibilidades deliberadas: 4 sockets, DDR4/DDR5, ATX/mATX/ITX, fuentes ATX/SFX).
@@ -74,6 +74,31 @@ hace que "cual es la mejor placa de video que me entra en el **presupuesto**?" r
 una recomendacion y no el estado del presupuesto. Extraer entidades es lo que hace que
 "¿sirve para **edicion de video**?" se evalue contra ese uso y no contra el del
 desplegable.
+
+**El multiplicador son las entidades, no las intenciones.** El bot reconoce categoria,
+uso, atributo, componente concreto (por nombre, entre los 57 del catalogo) y umbrales
+numericos. Con eso, catorce intenciones cubren cientos de preguntas distintas sin
+escribir un handler por cada una.
+
+Y no responde con plantillas: **genera la consulta Prolog** a partir del esquema de los
+hechos y la ejecuta.
+
+```text
+"que socket usa el Ryzen 9 7900X?"
+  ?- cpu('ryzen_9_7900x', _, _, Valor, _, _, _, _, _).      → Valor = AM5
+
+"coolers de menos de 100 mm"
+  ?- cooler(Id, _, _, _, _, Valor), Valor =< 100.           → 2 soluciones
+
+"por que esta RAM no es compatible?"
+  ?- por_que_incompatible(mb_ram('msi_b650', 'kingston_16_ddr4'), A, R, D).
+                                                            → tipo_de_ram, DDR4, DDR5
+```
+
+Ese ultimo es el punto importante: **el motivo no esta escrito en ningun lado**. Sale de
+negar la condicion que decide la compatibilidad, en `prolog/knowledge_base.pl`. Por
+backtracking puede devolver varios a la vez: un cooler puede fallar por socket y por
+disipacion al mismo tiempo.
 
 La casilla *Mostrar como interpreto la pregunta* deja ver las etapas en vivo: sirve para
 la demo y para la seccion del informe sobre el chatbot.

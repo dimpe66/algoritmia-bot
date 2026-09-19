@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from src.expert_engine import ExpertEngine
+from src.expert_engine import USE_ATOMS, USE_PROFILES, ExpertEngine
 
 
 def ensure_swipl_on_path() -> str | None:
@@ -91,12 +91,39 @@ def export_facts(engine: ExpertEngine, output_path: str | Path = "prolog/generat
             f"{atom_list(item['supported_sockets'])}, {item['max_tdp']}, {item['height_mm']})."
         )
 
+    # Hechos auxiliares: la adecuacion necesita el score de productividad del CPU
+    # y la capacidad del storage, que no entran en cpu/9 ni en storage/5. Van
+    # aparte para no cambiar aridades y romper todas las reglas existentes.
+    lines.append("")
+    for item in engine.components["cpu"]:
+        lines.append(
+            f"cpu_scores({atom(item['id'])}, {item['gaming_score']}, {item['productivity_score']})."
+        )
+    for item in engine.components["storage"]:
+        lines.append(f"storage_capacidad({atom(item['id'])}, {item['capacity_gb']}).")
+    for item in engine.components["gpu"]:
+        lines.append(f"gpu_vram({atom(item['id'])}, {item['vram_gb']}).")
+
+    # Los perfiles de uso son datos, igual que los componentes: se generan desde
+    # Python y las reglas que los usan viven en knowledge_base.pl.
+    lines.append("")
+    lines.append("% perfil_uso(Uso, CpuMinimo, GpuMinimo, RamMinimaGB, StorageMinimoGB).")
+    for name, profile in USE_PROFILES.items():
+        lines.append(
+            f"perfil_uso({USE_ATOMS[name]}, {profile['cpu']}, {profile['gpu']}, "
+            f"{profile['ram']}, {profile['storage']})."
+        )
+
     output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return output
 
 
 # Aridad de cada predicado de hechos, para poder retractarlos antes de recargar.
 FACT_ARITIES = {
+    "cpu_scores": 3,
+    "storage_capacidad": 2,
+    "gpu_vram": 2,
+    "perfil_uso": 5,
     "cpu": 9,
     "motherboard": 8,
     "ram": 6,

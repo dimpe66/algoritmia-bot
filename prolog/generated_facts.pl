@@ -57,3 +57,41 @@ cooler('deepcool_ak400', 'DeepCool', 'AK400', ['AM4', 'AM5', 'LGA1700', 'LGA1200
 cooler('hyper_212', 'Cooler Master', 'Hyper 212 Black', ['AM4', 'AM5', 'LGA1700'], 180, 159).
 cooler('noctua_u12s', 'Noctua', 'NH-U12S', ['AM4', 'AM5', 'LGA1700'], 200, 158).
 cooler('arctic_lf2_240', 'Arctic', 'Liquid Freezer II 240', ['AM4', 'AM5', 'LGA1700', 'LGA1200'], 280, 60).
+
+cpu_scores('i3_12100f', 88, 76).
+cpu_scores('i5_11400', 92, 94).
+cpu_scores('ryzen_5_5600', 105, 98).
+cpu_scores('i5_12400f', 112, 103).
+cpu_scores('ryzen_7_5700x', 124, 138).
+cpu_scores('ryzen_5_7600', 145, 132).
+cpu_scores('ryzen_7_7700', 158, 172).
+cpu_scores('i7_13700', 176, 220).
+cpu_scores('ryzen_9_7900x', 178, 248).
+cpu_scores('i9_13900k', 205, 285).
+storage_capacidad('crucial_p3_500gb', 500).
+storage_capacidad('seagate_2tb_hdd', 2000).
+storage_capacidad('kingston_nv2_1tb', 1000).
+storage_capacidad('wd_blue_1tb_sata', 1000).
+storage_capacidad('samsung_980_2tb', 2000).
+gpu_vram('gt_1030', 2).
+gpu_vram('gtx_1650', 4).
+gpu_vram('rx_6600', 8).
+gpu_vram('rtx_3050', 8).
+gpu_vram('rx_7600', 8).
+gpu_vram('rtx_4060', 8).
+gpu_vram('rtx_4070_super', 12).
+gpu_vram('rx_7900_xt', 20).
+gpu_vram('rtx_4070_ti_super', 16).
+gpu_vram('rtx_4090', 24).
+
+% perfil_uso(Uso, CpuMinimo, GpuMinimo, RamMinimaGB, StorageMinimoGB).
+perfil_uso(estudio_liviano, 70, 0, 8, 500).
+perfil_uso(estudio_intensivo, 100, 0, 16, 1000).
+perfil_uso(gaming, 105, 110, 16, 1000).
+perfil_uso(trabajo_liviano, 80, 0, 8, 500).
+perfil_uso(trabajo_intensivo, 150, 90, 32, 1000).
+perfil_uso(edicion_de_video, 150, 120, 32, 1000).
+perfil_uso(cad_modelado_3d, 130, 120, 32, 1000).
+perfil_uso(simulacion, 170, 110, 32, 1000).
+perfil_uso(programacion, 110, 0, 16, 1000).
+perfil_uso(uso_general, 80, 0, 8, 500).
