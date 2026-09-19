@@ -10,7 +10,7 @@ Primera iteracion funcional del TP de Logica y Algoritmia. La app permite selecc
 - Validacion explicada: socket, DDR, storage, gabinete, fuente, cooler y conectores de GPU.
 - Adecuacion por tipo de uso: gaming, estudio, trabajo, edicion, CAD, simulacion, programacion y uso general.
 - Recomendacion automatica de build dentro del presupuesto, con busqueda por backtracking y poda (la fuerza bruta queda como referencia para el experimento).
-- Asistente simple por intenciones: faltantes, presupuesto, compatibilidad, siguiente paso y adecuacion.
+- Asistente por intenciones, sin modelo de lenguaje: normaliza el texto, puntua once intenciones y gana la de mayor puntaje, extrae de que componente y de que uso habla la pregunta, y traduce eso en consultas al motor experto.
 - Editor de componentes sobre `data/components.json` (57 componentes, con incompatibilidades deliberadas: 4 sockets, DDR4/DDR5, ATX/mATX/ITX, fuentes ATX/SFX).
 - Simulacion del automata del proceso y de una Maquina de Turing real (cinta, cabezal y funcion de transicion explicita) que decide L = {w#w}.
 - Experimento de complejidad que mide el mismo problema con y sin poda, y verifica que las dos estrategias encuentran las mismas configuraciones validas.
@@ -52,6 +52,32 @@ $env:RUN_SLOW_TESTS=1; .\.venv\Scripts\python -m pytest tests/test_search.py
 
 Ese comando genera `prolog/generated_facts.pl` desde el JSON. Si SWI-Prolog esta instalado, tambien prueba una consulta con PySwip.
 
+## El asistente
+
+La consigna pide un sistema experto **que use un bot**, asi que el asistente no es un
+extra. No usa modelo de lenguaje: para un dominio chico y cerrado, un reconocedor de
+intenciones alcanza y ademas es deterministico y testeable.
+
+Cada pregunta pasa por el mismo pipeline:
+
+```text
+"¿por que esta RAM no es compatible?"
+        ↓  normalizar        "por que esta ram no es compatible"
+        ↓  intencion         se puntuan las once y gana la mejor
+        ↓  entidades         {"categoria": "ram"}
+        ↓  Prolog            compatible_mb_ram('msi_b650', 'kingston_16_ddr4')
+        ↓  redactar          la respuesta, citando la consulta que la respalda
+```
+
+Puntuar todas las intenciones en vez de cortar en la primera coincidencia es lo que
+hace que "cual es la mejor placa de video que me entra en el **presupuesto**?" responda
+una recomendacion y no el estado del presupuesto. Extraer entidades es lo que hace que
+"¿sirve para **edicion de video**?" se evalue contra ese uso y no contra el del
+desplegable.
+
+La casilla *Mostrar como interpreto la pregunta* deja ver las etapas en vivo: sirve para
+la demo y para la seccion del informe sobre el chatbot.
+
 ## Busqueda y complejidad
 
 El espacio de configuraciones es el producto cartesiano de las ocho categorias:
@@ -80,9 +106,12 @@ data/components.json      Dataset inicial editable
 prolog/knowledge_base.pl  Reglas Prolog base
 prolog/generated_facts.pl Hechos generados desde JSON
 src/expert_engine.py      Motor experto funcional
+src/chatbot.py            Asistente: intenciones, entidades y respuestas
 src/prolog_bridge.py      Exportacion e integracion opcional PySwip
 src/formal_models.py      Automata, Turing y experimento
 tests/test_engine.py      Casos de prueba del motor experto
+tests/test_chatbot.py     Intenciones, entidades y respuestas del asistente
+tests/test_crud.py        Validacion del catalogo editable
 tests/test_search.py      Poda vs fuerza bruta, y cobertura del dataset
 tests/test_formal_models.py  Automata y Maquina de Turing
 tests/test_prolog_parity.py  Equivalencia entre el motor Python y Prolog

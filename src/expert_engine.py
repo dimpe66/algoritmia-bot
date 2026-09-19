@@ -158,6 +158,7 @@ class ExpertEngine:
         self.data_path = Path(data_path)
         self.components = self.load_components()
         self.bridge = bridge
+        self._chatbot: Any = None
 
     def attach_bridge(self, bridge: Any) -> None:
         """Conecta el motor Prolog.
@@ -598,27 +599,17 @@ class ExpertEngine:
             lines.append("Configuracion completa y compatible." if self.is_compatible(selection) else "Configuracion completa, pero con incompatibilidades.")
         return "\n".join(lines)
 
-    def assistant_reply(self, message: str, selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int) -> str:
-        text = (message or "").lower()
-        if any(word in text for word in ["faltan", "falta", "incompleta"]):
-            missing = [CATEGORY_LABELS[category] for category in self.missing_categories(selection)]
-            return "Faltan: " + (", ".join(missing) if missing else "ningun componente principal.")
-        if any(word in text for word in ["proximo", "siguiente", "ahora", "recomendas"]):
-            step, reason = self.next_step(selection)
-            return f"Te recomiendo elegir {step}. {reason}"
-        if any(word in text for word in ["presupuesto", "precio", "costo", "plata"]):
-            return self.budget_status(selection, min_budget, max_budget)
-        if any(word in text for word in ["valida", "compatible", "incompatible"]):
-            checks = self.compatibility_checks(selection)
-            if not checks:
-                return "Todavia faltan selecciones para validar compatibilidad."
-            return "\n".join(check.message for check in checks)
-        if any(word in text for word in ["sirve", "adecuada", "uso", "gaming", "edicion", "cad"]):
-            checks = self.adequacy(selection, use_case)
-            return "\n".join(check.message for check in checks) if checks else "Necesito mas componentes seleccionados para evaluar adecuacion."
-        if any(word in text for word in ["resumen", "estado"]):
-            return self.summary(selection, use_case, min_budget, max_budget)
-        return "Puedo responder sobre compatibilidad, presupuesto, componentes faltantes, proximo paso y adecuacion al uso."
+    def assistant_reply(self, message: str, selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int, explain: bool = False) -> str:
+        """Responde una pregunta del usuario.
+
+        La logica vive en src/chatbot.py. El import es diferido porque ese modulo
+        importa este, y hacerlo arriba crearia un ciclo.
+        """
+        if self._chatbot is None:
+            from src.chatbot import Chatbot
+
+            self._chatbot = Chatbot(self)
+        return self._chatbot.reply(message, selection, use_case, min_budget, max_budget, explain)
 
     def schema(self, category: str) -> list[tuple[str, str, str, str]]:
         return COMPONENT_SCHEMA.get(category, [])

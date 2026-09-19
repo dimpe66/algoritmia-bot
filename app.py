@@ -1139,8 +1139,13 @@ def refresh_config(selection: dict[str, str | None], step_index: int, use_case: 
     return render_state(selection or blank_selection(), step_index, use_case, min_budget, max_budget)
 
 
-def chat(message: str, history: list[dict[str, str]], selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int):
-    reply = engine.assistant_reply(message, selection or blank_selection(), use_case, int(min_budget or 0), int(max_budget or 0))
+def chat(message: str, history: list[dict[str, str]], selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int, explain: bool = False):
+    if not (message or "").strip():
+        return history or [], ""
+    reply = engine.assistant_reply(
+        message, selection or blank_selection(), use_case,
+        int(min_budget or 0), int(max_budget or 0), bool(explain),
+    )
     history = history or []
     history.append({"role": "user", "content": message})
     history.append({"role": "assistant", "content": reply})
@@ -1452,21 +1457,30 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     with gr.Tab("Asistente"):
         gr.HTML(tab_intro(
             "Asistente",
-            "Un bot de intenciones, sin modelo de lenguaje: reconoce de que le estas hablando "
-            "por palabras clave y responde consultando el estado de la configuracion. "
-            "Entiende preguntas sobre componentes faltantes, proximo paso, presupuesto, "
-            "compatibilidad y adecuacion al uso.",
+            "Un bot de intenciones, <b>sin modelo de lenguaje</b>. Cada pregunta pasa por tres "
+            "etapas: se normaliza el texto, se puntuan todas las intenciones y gana la de mayor "
+            "puntaje, y se extrae de que componente y de que uso le estas hablando. Con eso arma "
+            "una consulta al sistema experto — a Prolog cuando corresponde — y redacta la respuesta. "
+            "Marca la casilla de abajo para ver como interpreto cada pregunta.",
+            [
+                ("por que esta RAM no es compatible?", "Explica el conflicto y cita la regla Prolog"),
+                ("cual es la mejor placa de video que me entra?", "Recomienda dentro de lo que sobra"),
+                ("esta PC sirve para edicion de video?", "Evalua contra ese uso, no el del desplegable"),
+                ("que motherboards me sirven?", "Lista lo compatible, o dice que lo bloquea"),
+            ],
         ))
-        chatbot = gr.Chatbot(label="Conversacion", height=380)
+        chatbot = gr.Chatbot(label="Conversacion", height=420)
         assistant_input = gr.Textbox(
             label="Tu pregunta",
-            placeholder="Ej: que me falta? · la configuracion es valida? · estoy excediendo el presupuesto?",
+            placeholder="Ej: que me falta? · por que no es compatible esa fuente? · cuanto sale todo?",
         )
+        explain_toggle = gr.Checkbox(value=False, label="Mostrar como interpreto la pregunta")
         with gr.Row(elem_classes=["example-row"]):
             ex_missing = gr.Button("Que componentes me faltan?")
-            ex_next = gr.Button("Que elijo ahora?")
-            ex_budget = gr.Button("Estoy excediendo el presupuesto?")
-            ex_valid = gr.Button("La configuracion es valida?")
+            ex_next = gr.Button("Que componente deberia elegir ahora?")
+            ex_incompat = gr.Button("Por que esta RAM no es compatible?")
+            ex_best = gr.Button("Cual es la mejor placa de video que me entra?")
+            ex_use = gr.Button("Esta PC sirve para edicion de video?")
 
     with gr.Tab("Base de componentes"):
         gr.HTML(tab_intro(
@@ -1590,12 +1604,16 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
 
     assistant_input.submit(
         chat,
-        [assistant_input, chatbot, selection_state, use_case, min_budget, max_budget],
+        [assistant_input, chatbot, selection_state, use_case, min_budget, max_budget, explain_toggle],
         [chatbot, assistant_input],
     )
-    # El texto del boton de ejemplo se copia al cuadro de la pregunta.
-    for example_button in (ex_missing, ex_next, ex_budget, ex_valid):
-        example_button.click(lambda text: text, example_button, assistant_input)
+    # Los ejemplos se mandan directo, sin pasar por el cuadro de texto.
+    for example_button in (ex_missing, ex_next, ex_incompat, ex_best, ex_use):
+        example_button.click(
+            chat,
+            [example_button, chatbot, selection_state, use_case, min_budget, max_budget, explain_toggle],
+            [chatbot, assistant_input],
+        )
 
     editor_outputs = [component_picker, components_table, editor_status, *field_boxes]
     picker_outputs = [editor_status, *field_boxes]
