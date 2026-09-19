@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from itertools import product
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,108 @@ USE_PROFILES = {
     "Programacion": {"cpu": 110, "gpu": 0, "ram": 16, "storage": 1000, "weights": {"cpu": 2.5, "gpu": 0.5, "ram": 1.5, "storage": 1}},
     "Uso general": {"cpu": 80, "gpu": 0, "ram": 8, "storage": 500, "weights": {"cpu": 1.5, "gpu": 0.5, "ram": 1, "storage": 1}},
 }
+
+
+# Esquema de cada categoria: (campo, tipo, etiqueta, ayuda).
+# Es la unica fuente de verdad sobre que campos tiene un componente: la valida el
+# motor, y la interfaz arma el formulario a partir de ella.
+COMPONENT_SCHEMA: dict[str, list[tuple[str, str, str, str]]] = {
+    "cpu": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", "AMD, Intel..."),
+        ("model", "texto", "Modelo", "Nombre comercial completo"),
+        ("price", "entero", "Precio (USD)", "Precio en dolares"),
+        ("socket", "texto", "Socket", "Tiene que coincidir con el de la motherboard: AM4, AM5, LGA1700, LGA1200"),
+        ("cores", "entero", "Nucleos", ""),
+        ("threads", "entero", "Hilos", ""),
+        ("tdp", "entero", "TDP (W)", "Consumo: define la fuente y el cooler necesarios"),
+        ("score", "entero", "Score general", "Rendimiento relativo, para el ranking"),
+        ("gaming_score", "entero", "Score gaming", ""),
+        ("productivity_score", "entero", "Score productividad", "Es el que se usa para evaluar adecuacion"),
+        ("integrated_gpu", "booleano", "GPU integrada", "si / no"),
+    ],
+    "motherboard": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", ""),
+        ("model", "texto", "Modelo", ""),
+        ("price", "entero", "Precio (USD)", ""),
+        ("socket", "texto", "Socket", "Tiene que coincidir con el del CPU"),
+        ("ram_type", "texto", "Tipo de RAM", "DDR4 o DDR5"),
+        ("max_ram_gb", "entero", "RAM maxima (GB)", "Tope de capacidad que acepta"),
+        ("form_factor", "texto", "Formato", "ATX, mATX o ITX: lo tiene que aceptar el gabinete"),
+        ("pcie", "texto", "PCIe", "3.0, 4.0, 5.0"),
+        ("m2_slots", "entero", "Slots M.2", ""),
+        ("storage_interfaces", "lista", "Interfaces de disco", "Separadas por coma: NVMe, SATA"),
+    ],
+    "ram": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", ""),
+        ("model", "texto", "Modelo", ""),
+        ("price", "entero", "Precio (USD)", ""),
+        ("ram_type", "texto", "Tipo", "DDR4 o DDR5: lo impone la motherboard"),
+        ("capacity_gb", "entero", "Capacidad (GB)", "No puede superar el maximo de la motherboard"),
+        ("speed_mhz", "entero", "Velocidad (MHz)", ""),
+        ("modules", "entero", "Modulos", "Cantidad de barras del kit"),
+        ("score", "entero", "Score", ""),
+    ],
+    "gpu": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", ""),
+        ("model", "texto", "Modelo", ""),
+        ("price", "entero", "Precio (USD)", ""),
+        ("vram_gb", "entero", "VRAM (GB)", ""),
+        ("score", "entero", "Score", "Se compara contra el minimo del uso elegido"),
+        ("tdp", "entero", "Consumo (W)", "Suma al calculo de la fuente"),
+        ("length_mm", "entero", "Largo (mm)", "Tiene que entrar en el gabinete"),
+        ("pcie", "texto", "PCIe", "3.0, 4.0, 5.0"),
+        ("power_connector", "texto", "Conector", "La fuente lo tiene que ofrecer: none, 6pin, 8pin, 12vhpwr"),
+    ],
+    "storage": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", ""),
+        ("model", "texto", "Modelo", ""),
+        ("price", "entero", "Precio (USD)", ""),
+        ("storage_type", "texto", "Tipo", "HDD, SATA SSD o NVMe SSD"),
+        ("interface", "texto", "Interfaz", "La motherboard la tiene que soportar: NVMe o SATA"),
+        ("capacity_gb", "entero", "Capacidad (GB)", ""),
+        ("speed_score", "entero", "Score de velocidad", ""),
+    ],
+    "psu": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", ""),
+        ("model", "texto", "Modelo", ""),
+        ("price", "entero", "Precio (USD)", ""),
+        ("wattage", "entero", "Potencia (W)", "Se compara contra el consumo de CPU mas GPU, con 20% de margen"),
+        ("certification", "texto", "Certificacion", "80+ Bronze, Gold..."),
+        ("form_factor", "texto", "Formato", "ATX o SFX: lo tiene que aceptar el gabinete"),
+        ("gpu_connectors", "lista", "Conectores", "Separados por coma: none, 6pin, 8pin, 12vhpwr"),
+    ],
+    "case": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", ""),
+        ("model", "texto", "Modelo", ""),
+        ("price", "entero", "Precio (USD)", ""),
+        ("supported_motherboards", "lista", "Formatos que acepta", "Separados por coma: ATX, mATX, ITX"),
+        ("max_gpu_length_mm", "entero", "Largo max de GPU (mm)", ""),
+        ("max_cooler_height_mm", "entero", "Altura max de cooler (mm)", ""),
+        ("psu_form_factors", "lista", "Fuentes que acepta", "Separados por coma: ATX, SFX"),
+    ],
+    "cooler": [
+        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("brand", "texto", "Marca", ""),
+        ("model", "texto", "Modelo", ""),
+        ("price", "entero", "Precio (USD)", ""),
+        ("supported_sockets", "lista", "Sockets", "Separados por coma: AM4, AM5, LGA1700, LGA1200"),
+        ("max_tdp", "entero", "TDP maximo (W)", "Tiene que llegar al TDP del CPU"),
+        ("height_mm", "entero", "Altura (mm)", "Tiene que entrar en el gabinete"),
+    ],
+}
+
+# Los ids terminan siendo atomos de Prolog; conviene mantenerlos simples.
+ID_PATTERN = re.compile(r"^[a-z0-9_]+$")
+
+VERDADEROS = {"si", "sí", "true", "1", "yes", "y", "verdadero"}
+FALSOS = {"no", "false", "0", "n", "falso", ""}
 
 
 @dataclass
@@ -115,6 +218,7 @@ class ExpertEngine:
         self.data_path.parent.mkdir(parents=True, exist_ok=True)
         with self.data_path.open("w", encoding="utf-8") as file:
             json.dump(self.components, file, indent=2, ensure_ascii=False)
+            file.write("\n")  # sin esto, cada guardado ensucia el diff de git
         self.reindex()
 
     def reload(self) -> None:
@@ -516,32 +620,98 @@ class ExpertEngine:
             return self.summary(selection, use_case, min_budget, max_budget)
         return "Puedo responder sobre compatibilidad, presupuesto, componentes faltantes, proximo paso y adecuacion al uso."
 
-    def upsert_component(self, category: str, payload: str) -> str:
+    def schema(self, category: str) -> list[tuple[str, str, str, str]]:
+        return COMPONENT_SCHEMA.get(category, [])
+
+    def parse_component(self, category: str, raw: dict[str, str]) -> tuple[dict[str, Any] | None, list[str]]:
+        """Convierte lo escrito en el formulario a un componente tipado.
+
+        Devuelve (componente, errores). Si hay errores el componente es None: no
+        se guarda nada a medias, porque un componente incompleto rompe la
+        validacion de compatibilidad y la exportacion a Prolog.
+        """
+        if category not in COMPONENT_SCHEMA:
+            return None, [f"Categoria desconocida: {category}."]
+
+        component: dict[str, Any] = {}
+        errors: list[str] = []
+
+        for field, kind, label, _help in COMPONENT_SCHEMA[category]:
+            value = (raw.get(field) or "").strip() if isinstance(raw.get(field), str) else raw.get(field)
+
+            if kind == "booleano":
+                text = str(value).strip().lower()
+                if text in VERDADEROS:
+                    component[field] = True
+                elif text in FALSOS:
+                    component[field] = False
+                else:
+                    errors.append(f"{label}: escribi si o no.")
+                continue
+
+            if value in (None, "", []):
+                errors.append(f"Falta {label}.")
+                continue
+
+            if kind == "entero":
+                try:
+                    number = int(str(value).replace(".", "").replace(",", "").strip())
+                except ValueError:
+                    errors.append(f"{label}: tiene que ser un numero entero, no '{value}'.")
+                    continue
+                if number < 0:
+                    errors.append(f"{label}: no puede ser negativo.")
+                    continue
+                component[field] = number
+            elif kind == "lista":
+                items = [part.strip() for part in str(value).split(",") if part.strip()]
+                if not items:
+                    errors.append(f"{label}: escribi al menos un valor, separados por coma.")
+                    continue
+                component[field] = items
+            else:
+                component[field] = str(value)
+
+        identifier = component.get("id", "")
+        if identifier and not ID_PATTERN.match(identifier):
+            errors.append("ID: usa solo minusculas, numeros y guion bajo (termina siendo un atomo de Prolog).")
+
+        return (None, errors) if errors else (component, [])
+
+    def upsert_component(self, category: str, component: dict[str, Any]) -> tuple[bool, str]:
+        """Agrega o reemplaza un componente ya validado."""
         if category not in CATEGORIES:
-            return "Categoria invalida."
-        try:
-            item = json.loads(payload)
-        except json.JSONDecodeError as exc:
-            return f"JSON invalido: {exc}"
-        if not isinstance(item, dict) or not item.get("id") or not item.get("model"):
-            return "El componente debe tener al menos id y model."
+            return False, "Categoria invalida."
+
+        _, errors = self.parse_component(category, {k: v for k, v in component.items()})
+        if errors:
+            return False, " ".join(errors)
+
         bucket = self.components[category]
         for index, existing in enumerate(bucket):
-            if existing["id"] == item["id"]:
-                bucket[index] = item
+            if existing["id"] == component["id"]:
+                bucket[index] = component
                 self.save_components()
-                return f"Actualizado: {item['model']}"
-        bucket.append(item)
+                return True, f"Actualizado: {component['model']}."
+        bucket.append(component)
         self.save_components()
-        return f"Agregado: {item['model']}"
+        return True, f"Agregado: {component['model']}."
 
-    def delete_component(self, category: str, component_id: str) -> str:
+    def delete_component(self, category: str, component_id: str) -> tuple[bool, str]:
+        if category not in CATEGORIES:
+            return False, "Categoria invalida."
         before = len(self.components.get(category, []))
         self.components[category] = [item for item in self.components.get(category, []) if item["id"] != component_id]
         if len(self.components[category]) == before:
-            return "No encontre ese id."
+            return False, f"No existe ningun componente con id '{component_id}'."
         self.save_components()
-        return f"Eliminado: {component_id}"
+        restantes = len(self.components[category])
+        if restantes == 0:
+            return True, (
+                f"Eliminado: {component_id}. Ojo: {CATEGORY_LABELS[category]} quedo sin "
+                "componentes, asi que ninguna configuracion puede completarse."
+            )
+        return True, f"Eliminado: {component_id}. Quedan {restantes} en {CATEGORY_LABELS[category]}."
 
     def table_rows(self, category: str) -> list[dict[str, Any]]:
         return self.components.get(category, [])

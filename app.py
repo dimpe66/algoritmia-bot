@@ -8,7 +8,7 @@ from typing import Any
 import gradio as gr
 import pandas as pd
 
-from src.expert_engine import CATEGORIES, CATEGORY_LABELS, USE_PROFILES, ExpertEngine
+from src.expert_engine import COMPONENT_SCHEMA, CATEGORIES, CATEGORY_LABELS, USE_PROFILES, ExpertEngine
 from src.formal_models import Automaton, SocketTuringMachine, run_complexity_experiment
 from src.prolog_bridge import PrologBridge
 
@@ -1157,30 +1157,156 @@ def category_table(category_label: str):
     return pd.DataFrame(engine.table_rows(category))
 
 
-def component_template(category_label: str) -> str:
-    category = label_to_category(category_label)
-    sample = engine.table_rows(category)[0] if engine.table_rows(category) else {"id": "", "model": "", "price": 0}
-    return json.dumps(sample, indent=2, ensure_ascii=False)
+# --- Editor de componentes --------------------------------------------------
+#
+# El formulario se arma desde COMPONENT_SCHEMA: hay tantos cuadros de texto como
+# campos tenga la categoria mas grande, y en cada cambio de categoria se les
+# reasigna etiqueta, ayuda y visibilidad. Asi no hay que escribir JSON a mano,
+# que era como se colaban componentes incompletos.
+
+MAX_FIELDS = max(len(fields) for fields in COMPONENT_SCHEMA.values())
+NEW_COMPONENT = "+  Componente nuevo"
 
 
-def save_component(category_label: str, payload: str, selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
-    # Ver el final de la funcion: despues de tocar el JSON hay que recargar Prolog.
+def component_choices(category: str) -> list[str]:
+    return [NEW_COMPONENT] + [f"{item['model']}  ·  {item['id']}" for item in engine.components[category]]
+
+
+def id_from_picker(choice: str | None) -> str | None:
+    if not choice or choice == NEW_COMPONENT:
+        return None
+    return choice.rsplit("·", 1)[-1].strip()
+
+
+def field_updates(category: str, item: dict[str, Any] | None) -> list[Any]:
+    """Reconfigura los cuadros del formulario para la categoria dada."""
+    schema = COMPONENT_SCHEMA[category]
+    updates = []
+    for index in range(MAX_FIELDS):
+        if index >= len(schema):
+            updates.append(gr.update(visible=False, value="", info=None))
+            continue
+        field, kind, label, help_text = schema[index]
+        value = ""
+        if item is not None:
+            raw = item.get(field, "")
+            if kind == "lista":
+                value = ", ".join(raw) if isinstance(raw, list) else str(raw)
+            elif kind == "booleano":
+                value = "si" if raw else "no"
+            else:
+                value = str(raw)
+        updates.append(gr.update(
+            visible=True,
+            label=label,
+            info=help_text or None,
+            value=value,
+            # El id identifica al componente: al editar uno existente se bloquea
+            # para no crear un duplicado sin querer.
+            interactive=not (field == "id" and item is not None),
+        ))
+    return updates
+
+
+def editor_feedback(kind: str, message: str) -> str:
+    return f"""
+    <div class="checks" style="margin-top:4px">
+      <div class="check {kind}">{status_icon(kind)}<div>{message}</div></div>
+    </div>
+    """
+
+
+def editor_hint(category: str) -> str:
+    total = len(engine.components[category])
+    return editor_feedback(
+        "info",
+        f"{CATEGORY_LABELS[category]}: {total} componentes cargados. "
+        "Elegi uno para editarlo, o <b>Componente nuevo</b> para agregar.",
+    )
+
+
+def on_category(category_label: str):
     category = label_to_category(category_label)
-    message = engine.upsert_component(category, payload)
-    ui = render_state(selection or blank_selection(), step_index, use_case, min_budget, max_budget)
+    return [
+        gr.update(choices=component_choices(category), value=NEW_COMPONENT),
+        category_table(category_label),
+        editor_hint(category),
+        *field_updates(category, None),
+    ]
+
+
+def on_pick(category_label: str, choice: str | None):
+    category = label_to_category(category_label)
+    item = engine.by_id(category, id_from_picker(choice))
+    if item is None:
+        message = editor_feedback("info", f"Nuevo {CATEGORY_LABELS[category]}: completa todos los campos.")
+    else:
+        message = editor_feedback("info", f"Editando <b>{item['model']}</b>. El ID no se puede cambiar.")
+    return [message, *field_updates(category, item)]
+
+
+def save_component(category_label: str, choice: str | None, *values):
+    """Valida el formulario y guarda. Nada entra sin cumplir el esquema."""
+    category = label_to_category(category_label)
+    schema = COMPONENT_SCHEMA[category]
+    raw = {field: values[index] for index, (field, *_rest) in enumerate(schema)}
+
+    component, errors = engine.parse_component(category, raw)
+    if errors:
+        detalle = "<br>".join(f"· {error}" for error in errors)
+        return [
+            editor_feedback("bad", f"<b>No se guardo.</b><br>{detalle}"),
+            gr.update(),
+            category_table(category_label),
+        ]
+
+    existing = engine.by_id(category, component["id"])
+    creando = id_from_picker(choice) is None
+    if creando and existing is not None:
+        return [
+            editor_feedback("bad", f"<b>No se guardo.</b> Ya existe un componente con el id '{component['id']}'."),
+            gr.update(),
+            category_table(category_label),
+        ]
+
+    ok, message = engine.upsert_component(category, component)
     bridge.refresh_facts()
-    return [message, category_table(category_label), *ui]
+    choices = component_choices(category)
+    if ok:
+        picker = gr.update(choices=choices, value=f"{component['model']}  ·  {component['id']}")
+    else:
+        picker = gr.update(choices=choices)
+    return [editor_feedback("ok" if ok else "bad", message), picker, category_table(category_label)]
 
 
-def delete_component(category_label: str, component_id: str, selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
+def remove_component(category_label: str, choice: str | None):
     category = label_to_category(category_label)
-    message = engine.delete_component(category, component_id)
+    component_id = id_from_picker(choice)
+    if component_id is None:
+        return [
+            editor_feedback("warn", "Elegi un componente de la lista para eliminarlo."),
+            gr.update(),
+            category_table(category_label),
+            *field_updates(category, None),
+        ]
+    ok, message = engine.delete_component(category, component_id)
+    bridge.refresh_facts()
+    return [
+        editor_feedback("ok" if ok else "bad", message),
+        gr.update(choices=component_choices(category), value=NEW_COMPONENT),
+        category_table(category_label),
+        *field_updates(category, None),
+    ]
+
+
+def refresh_after_edit(selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
+    """Tras tocar el catalogo hay que revalidar la configuracion actual: puede
+    haber quedado apuntando a un componente que ya no existe."""
     selection = dict(selection or blank_selection())
-    if selection.get(category) == component_id:
-        selection[category] = None
-    ui = render_state(selection, step_index, use_case, min_budget, max_budget)
-    bridge.refresh_facts()
-    return [message, category_table(category_label), *ui]
+    for category in CATEGORIES:
+        if selection.get(category) and engine.by_id(category, selection[category]) is None:
+            selection[category] = None
+    return render_state(selection, step_index, use_case, min_budget, max_budget)
 
 
 def prolog_status_html() -> str:
@@ -1345,20 +1471,33 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     with gr.Tab("Base de componentes"):
         gr.HTML(tab_intro(
             "Base de componentes",
-            "El catalogo que alimenta todo el sistema. Lo que guardes aca se escribe en "
-            "<code>data/components.json</code> y se regenera como hechos Prolog al instante, "
-            "asi que el motor razona con los datos nuevos sin reiniciar la app.",
+            "El catalogo que alimenta todo el sistema. Cada categoria tiene sus propios campos "
+            "y <b>todos son obligatorios</b>: un componente incompleto rompe la validacion de "
+            "compatibilidad y la exportacion a Prolog, asi que el formulario no deja guardar "
+            "hasta que este completo. Lo que guardes se escribe en <code>data/components.json</code> "
+            "y se regenera como hechos Prolog al instante, sin reiniciar la app.",
         ))
-        editor_category = gr.Dropdown(list(CATEGORY_LABELS.values()), value="CPU", label="Categoria")
-        components_table = gr.Dataframe(value=category_table("CPU"), label="Componentes", interactive=False, wrap=True)
-        component_json = gr.Code(value=component_template("CPU"), language="json", label="Agregar o editar componente")
-        component_id = gr.Textbox(label="ID a eliminar")
         with gr.Row():
-            template_button = gr.Button("Cargar ejemplo", elem_classes=["ghost-action"])
-            save_button = gr.Button("Guardar", elem_classes=["primary-action"])
-            delete_button = gr.Button("Eliminar", elem_classes=["danger-action"])
-            reload_button = gr.Button("Recargar tabla", elem_classes=["ghost-action"])
-        editor_status = gr.Textbox(label="Resultado", lines=2)
+            editor_category = gr.Dropdown(list(CATEGORY_LABELS.values()), value="CPU", label="Categoria")
+            component_picker = gr.Dropdown(component_choices("cpu"), value=NEW_COMPONENT, label="Componente a editar")
+        editor_status = gr.HTML(editor_hint("cpu"))
+
+        # Tantos cuadros como campos tenga la categoria mas grande; en cada
+        # cambio de categoria se les reasigna etiqueta, ayuda y visibilidad.
+        field_boxes: list[Any] = []
+        for _row in range((MAX_FIELDS + 2) // 3):
+            with gr.Row():
+                for _slot in range(3):
+                    field_boxes.append(gr.Textbox(label="", visible=False))
+
+        with gr.Row(elem_classes=["nav-row"]):
+            save_button = gr.Button("Guardar componente", elem_classes=["primary-action"])
+            delete_button = gr.Button("Eliminar el seleccionado", elem_classes=["danger-action"])
+            revert_button = gr.Button("Descartar cambios", elem_classes=["ghost-action"])
+
+        components_table = gr.Dataframe(
+            value=category_table("CPU"), label="Catalogo actual", interactive=False, wrap=True,
+        )
 
     with gr.Tab("Prolog"):
         gr.HTML(tab_intro(
@@ -1458,20 +1597,36 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     for example_button in (ex_missing, ex_next, ex_budget, ex_valid):
         example_button.click(lambda text: text, example_button, assistant_input)
 
-    editor_category.change(category_table, editor_category, components_table)
-    editor_category.change(component_template, editor_category, component_json)
-    template_button.click(component_template, editor_category, component_json)
-    save_button.click(save_component, [editor_category, component_json, selection_state, step_state, use_case, min_budget, max_budget], [editor_status, components_table, *ui_outputs])
-    delete_button.click(delete_component, [editor_category, component_id, selection_state, step_state, use_case, min_budget, max_budget], [editor_status, components_table, *ui_outputs])
-    reload_button.click(category_table, editor_category, components_table)
+    editor_outputs = [component_picker, components_table, editor_status, *field_boxes]
+    picker_outputs = [editor_status, *field_boxes]
+    edit_refresh = [selection_state, step_state, use_case, min_budget, max_budget]
 
-    prolog_run.click(run_prolog_query, prolog_goal, prolog_output)
-    prolog_goal.submit(run_prolog_query, prolog_goal, prolog_output)
+    editor_category.change(on_category, editor_category, editor_outputs)
+    # .input() y no .change(): al guardar, el servidor mueve el selector al
+    # componente recien creado, y con .change() ese salto pisaba el mensaje de
+    # exito con un "Editando...". .input() solo reacciona al usuario.
+    component_picker.input(on_pick, [editor_category, component_picker], picker_outputs)
+    revert_button.click(on_pick, [editor_category, component_picker], picker_outputs)
+
+    # Tras guardar o borrar hay que revalidar la configuracion abierta: puede
+    # haber quedado apuntando a un componente que ya no existe.
+    save_button.click(
+        save_component,
+        [editor_category, component_picker, *field_boxes],
+        [editor_status, component_picker, components_table],
+    ).then(refresh_after_edit, edit_refresh, ui_outputs)
+
+    delete_button.click(
+        remove_component,
+        [editor_category, component_picker],
+        [editor_status, component_picker, components_table, *field_boxes],
+    ).then(refresh_after_edit, edit_refresh, ui_outputs)
 
     automaton_button.click(automaton_demo, automaton_events, automaton_output)
     turing_button.click(turing_demo, [cpu_socket, mb_socket], turing_output)
     experiment_button.click(complexity_demo, [experiment_size, experiment_budget, use_case], experiment_table)
     demo.load(reset_config, [use_case, min_budget, max_budget], ui_outputs)
+    demo.load(on_category, editor_category, editor_outputs)
 
 
 if __name__ == "__main__":
