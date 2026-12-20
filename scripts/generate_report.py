@@ -36,7 +36,7 @@ def main():
     sizes=' × '.join(str(len(engine.components[c])) for c in CATEGORIES)
     md=f'''# Sistema experto para configurar computadoras
 
-Trabajo final · Algorítmica y Lógica Computacional · UCA
+Trabajo final · Algoritmia y Lógica Computacional · UCA
 
 ## 1. Problema, objetivos y alcance
 

@@ -73,7 +73,7 @@ Elegir piezas de una computadora implica tomar decisiones que están relacionada
 
 El problema que aborda este proyecto es la dificultad de evaluar esas relaciones cuando el usuario no conoce todos los atributos técnicos. Una lista de productos y precios permite comparar costos, pero no explica por qué una combinación puede funcionar ni qué consecuencias tiene reemplazar una pieza por otra.
 
-El objetivo es implementar un sistema experto que asista en el armado de una PC, tomando como referencia la consigna de Algorítmica y Lógica Computacional [1]. La solución representa conocimiento mediante hechos y reglas, conecta Python con SWI-Prolog y relaciona la aplicación con complejidad, autómatas, máquinas de Turing y problemas NP. La asistencia se ofrece mediante la interfaz gráfica de armado. El informe documenta la implementación, sus resultados y los límites de cada modelo.
+El objetivo es implementar un sistema experto que asista en el armado de una PC, tomando como referencia la consigna de Algoritmia y Lógica Computacional [1]. La solución representa conocimiento mediante hechos y reglas, conecta Python con SWI-Prolog y relaciona la aplicación con complejidad, autómatas, máquinas de Turing y problemas NP. La asistencia se ofrece mediante la interfaz gráfica de armado. El informe documenta la implementación, sus resultados y los límites de cada modelo.
 
 ## El caso de estudio y dataset
 
@@ -284,7 +284,7 @@ La implementación incorpora un autómata del proceso, una máquina de Turing de
 
 <div class="references">
 
-[1] Departamento de Informática, UCA, «Algorítmica y Lógica Computacional. Trabajo final», consigna proporcionada en `AlgLog_Final_2023.pdf`.
+[1] Departamento de Informática, UCA, «Algoritmia y Lógica Computacional. Trabajo final», consigna proporcionada en `AlgLog_Final_2023.pdf`.
 
 [2] SWI-Prolog, «Reference manual». [En línea]. Disponible en: https://www.swi-prolog.org/pldoc/doc_for?object=manual. [Consulta: diciembre de 2026].
 
