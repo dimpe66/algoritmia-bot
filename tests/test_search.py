@@ -79,7 +79,7 @@ def test_pruned_search_matches_brute_force(small_engine: ExpertEngine, use_case:
         assert pruned == {} and brute == {}
         return
 
-    assert small_engine.score_config(pruned, use_case) == small_engine.score_config(brute, use_case)
+    assert small_engine.objective(pruned, use_case) == small_engine.objective(brute, use_case)
     assert small_engine.total_cost(pruned) <= budget
     assert small_engine.is_compatible(pruned)
 
@@ -89,7 +89,7 @@ def test_pruned_search_matches_brute_force_at_full_scale(engine: ExpertEngine):
     pruned, _ = engine.recommend_build("Gaming", 1200)
     brute, _ = engine.brute_force_build("Gaming", 1200)
 
-    assert engine.score_config(pruned, "Gaming") == engine.score_config(brute, "Gaming")
+    assert engine.objective(pruned, "Gaming") == engine.objective(brute, "Gaming")
 
 
 def test_pruning_explores_far_fewer_nodes(engine: ExpertEngine):

@@ -1,0 +1,10 @@
+Entorno: Windows, Python 3.12.10, SWI-Prolog 11.0.3, PySwip 0.3.3.
+RUN_SLOW_TESTS=1 python -m pytest -q -rs
+
+........................................................................ [ 90%]
+........                                                                 [100%]
+80 passed in 148.75s (0:02:28)
+
+Navegador: Chromium (Playwright), escritorio y movil.
+OK: WebGL, seleccion, pasos, despiece, zoom, cambio de modos con escena persistente, armado completo, encendido, consultas Prolog con y sin soluciones, vista movil sin overflow y movimiento reducido.
+Sin errores JavaScript. Capturas revisadas en .artifacts/.

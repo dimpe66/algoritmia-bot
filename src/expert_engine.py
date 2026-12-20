@@ -180,7 +180,8 @@ class ExpertEngine:
     @staticmethod
     def _atom(component_id: str | None) -> str:
         """Un id de componente como atomo Prolog; `none` si no hay seleccion."""
-        return f"'{component_id}'" if component_id else "none"
+        escaped = str(component_id).replace("\\", "\\\\").replace("'", "\\'")
+        return f"'{escaped}'" if component_id else "none"
 
     def _decide(self, python_ok: bool, goal: str, use_prolog: bool) -> bool:
         """Resuelve una regla, con Prolog si esta disponible.
@@ -193,7 +194,9 @@ class ExpertEngine:
             return python_ok
         try:
             return bool(self.bridge.query(goal))
-        except Exception:
+        except Exception as exc:
+            self.bridge.error = f"Fallo al consultar {goal}: {exc}. Se usa Python como respaldo."
+            self.bridge.available = False
             return python_ok
 
     def load_components(self) -> dict[str, list[dict[str, Any]]]:
@@ -475,6 +478,10 @@ class ExpertEngine:
             + storage.get("speed_score", 0) * weights.get("storage", 1)
         )
 
+    def objective(self, selection: dict[str, str | None], use_case: str) -> float:
+        """Objetivo comun a recomendacion, referencia y experimento."""
+        return self.score_config(selection, use_case) - self.adequacy_penalty(selection, use_case)
+
     def search_configurations(
         self,
         pools: dict[str, list[dict[str, Any]]],
@@ -490,14 +497,16 @@ class ExpertEngine:
 
         Devuelve las metricas que alimentan el experimento de complejidad.
         """
-        order = [category for category in SEARCH_ORDER if pools.get(category)]
+        stats = {"nodos": 0, "podados_presupuesto": 0, "podados_reglas": 0, "completas": 0}
+        if any(not pools.get(category) for category in CATEGORIES):
+            return stats
+        order = SEARCH_ORDER
         # cheapest_rest[i] = suma de los precios minimos desde la categoria i.
         cheapest_rest = [0] * (len(order) + 1)
         for index in range(len(order) - 1, -1, -1):
             cheapest = min((int(item.get("price", 0)) for item in pools[order[index]]), default=0)
             cheapest_rest[index] = cheapest_rest[index + 1] + cheapest
 
-        stats = {"nodos": 0, "podados_presupuesto": 0, "podados_reglas": 0, "completas": 0}
         selection: dict[str, str | None] = {}
 
         def descend(index: int, cost: int) -> None:
@@ -532,10 +541,13 @@ class ExpertEngine:
         Usa la busqueda con poda. La version que enumera todo el espacio esta en
         `brute_force_build`, y las dos se comparan en el experimento de complejidad.
         """
-        best: dict[str, Any] = {"selection": {}, "score": -1.0}
+        empty = [CATEGORY_LABELS[c] for c in CATEGORIES if not self.components.get(c)]
+        if empty:
+            return {}, "No encontre una configuracion: faltan componentes en el catalogo de " + ", ".join(empty) + "."
+        best: dict[str, Any] = {"selection": {}, "score": -math.inf}
 
         def evaluate(selection: dict[str, str | None], _cost: int) -> None:
-            score = self.score_config(selection, use_case) - self.adequacy_penalty(selection, use_case)
+            score = self.objective(selection, use_case)
             if score > best["score"]:
                 best["score"] = score
                 best["selection"] = selection
@@ -561,17 +573,17 @@ class ExpertEngine:
         se mide cuanto ahorra la poda. No la usa la interfaz.
         """
         best_selection: dict[str, str | None] = {}
-        best_score = -1.0
+        best_score = -math.inf
         evaluated = 0
 
         for combo in product(*(self.components[category] for category in CATEGORIES)):
             selection = {category: item["id"] for category, item in zip(CATEGORIES, combo)}
             evaluated += 1
-            if self.total_cost(selection) > max_budget:
+            if max_budget > 0 and self.total_cost(selection) > max_budget:
                 continue
             if not self.is_compatible(selection, use_prolog=False):
                 continue
-            score = self.score_config(selection, use_case) - self.adequacy_penalty(selection, use_case)
+            score = self.objective(selection, use_case)
             if score > best_score:
                 best_score = score
                 best_selection = selection

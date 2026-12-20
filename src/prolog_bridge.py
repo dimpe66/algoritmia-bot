@@ -4,9 +4,15 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 from src.expert_engine import ExpertEngine
+
+
+# PySwip mantiene un intérprete por proceso. Gradio atiende varios hilos;
+# materializar cada consulta bajo el mismo lock evita consultas anidadas.
+PROLOG_LOCK = RLock()
 
 
 def ensure_swipl_on_path() -> str | None:
@@ -132,6 +138,7 @@ class PrologBridge:
             self.prolog.consult(str(self.rules_path.resolve()))
             self.prolog.consult(str(self.facts_path.resolve()))
             self.available = True
+            self.error = ""
             return True
         except Exception as exc:
             self.error = str(exc)
@@ -145,23 +152,27 @@ class PrologBridge:
         razonando con datos viejos. Hay que retractar primero: un `consult` sobre
         predicados dinamicos agrega hechos en lugar de reemplazarlos.
         """
-        if not self.available or self.prolog is None:
-            return False
         try:
-            for name, arity in FACT_ARITIES.items():
-                arguments = ", ".join("_" for _ in range(arity))
-                list(self.prolog.query(f"retractall({name}({arguments}))"))
-            export_facts(self.engine, self.facts_path)
-            self.prolog.consult(str(self.facts_path.resolve()))
+            with PROLOG_LOCK:
+                export_facts(self.engine, self.facts_path)
+                if not self.available or self.prolog is None:
+                    return False
+                for name, arity in FACT_ARITIES.items():
+                    arguments = ", ".join("_" for _ in range(arity))
+                    list(self.prolog.query(f"retractall({name}({arguments}))"))
+                self.prolog.consult(str(self.facts_path.resolve()))
+            self.error = ""
             return True
         except Exception as exc:
             self.error = str(exc)
+            self.available = False
             return False
 
-    def query(self, expression: str) -> list[dict[str, Any]]:
+    def query(self, expression: str, limit: int = 100) -> list[dict[str, Any]]:
         if not self.available or self.prolog is None:
             raise RuntimeError("Prolog no esta disponible. Instala SWI-Prolog y verifica PySwip.")
-        return list(self.prolog.query(expression))
+        with PROLOG_LOCK:
+            return list(self.prolog.query(expression, maxresult=limit))
 
 
 if __name__ == "__main__":

@@ -42,11 +42,10 @@ class Automaton:
 #     AM5#AM5        -> ACEPTA
 #     AM5#LGA1700    -> RECHAZA
 #
-# Este lenguaje NO es regular (por el lema de bombeo, el automata deberia recordar
-# la primera mitad completa y sus estados son finitos) y NO es libre de contexto
-# (una pila resuelve w#w^R, con la segunda mitad invertida, pero no w#w en el
-# mismo orden). Por eso hace falta una Maquina de Turing: no hay modelo mas debil
-# que lo decida.
+# Para un alfabeto fijo con al menos dos simbolos y longitud no acotada,
+# L = {w#w} no es libre de contexto. Lo decide incluso un automata linealmente
+# acotado. Para el catalogo FINITO de sockets alcanza un automata finito.
+# La MT es una modelizacion didactica, no una necesidad del configurador.
 
 BLANK = "_"
 # El simbolo de marcado tiene que estar FUERA del alfabeto de entrada:
@@ -204,10 +203,10 @@ class SocketTuringMachine:
     separator = "#"
 
     def run(self, tape: str) -> tuple[bool, list[str]]:
-        if MARK in tape:
-            return False, [f"Entrada invalida: '{MARK}' es el simbolo de marcado de la cinta."]
-        if self.separator not in tape:
-            return False, [f"Entrada invalida: falta el separador '{self.separator}'."]
+        if MARK in tape or BLANK in tape:
+            return False, [f"Entrada invalida: '{MARK}' y '{BLANK}' son simbolos reservados de la cinta."]
+        if tape.count(self.separator) != 1:
+            return False, [f"Entrada invalida: se requiere exactamente un separador '{self.separator}'."]
 
         alphabet = sorted({symbol for symbol in tape if symbol != self.separator})
         machine = build_equality_tm(alphabet, self.separator)
@@ -237,10 +236,10 @@ def run_complexity_experiment(
     - **con poda**: backtracking que abandona una rama apenas viola una regla o
       no entra en el presupuesto.
 
-    Las dos encuentran exactamente las mismas configuraciones validas (columna
-    `validas`), asi que la diferencia de tiempo es puro ahorro. La enumeracion
+    Compara cantidad de soluciones y mejor objetivo, incluidas penalizaciones.
+    Igualar solo las cantidades no demuestra conservar el óptimo. La enumeracion
     completa se saltea cuando supera `brute_force_limit` combinaciones, porque
-    crece exponencialmente y bloquearia la interfaz.
+    crece como n^8 para ocho categorias fijas y bloquearia la interfaz.
     """
     from src.expert_engine import CATEGORIES
 
@@ -252,21 +251,30 @@ def run_complexity_experiment(
             total_combinations *= len(pool)
 
         start = perf_counter()
-        stats = engine.search_configurations(pools, budget)
+        best_pruned = None
+        def evaluate(selection, _cost):
+            nonlocal best_pruned
+            value = engine.objective(selection, use_case)
+            best_pruned = value if best_pruned is None else max(best_pruned, value)
+        stats = engine.search_configurations(pools, budget, evaluate)
         ms_con_poda = round((perf_counter() - start) * 1000, 2)
 
         if total_combinations <= brute_force_limit:
             start = perf_counter()
             valid_brute = 0
+            best_brute = None
             for combo in product(*(pools[category] for category in CATEGORIES)):
                 selection = {category: item["id"] for category, item in zip(CATEGORIES, combo)}
-                if engine.total_cost(selection) <= budget and engine.is_compatible(selection, use_prolog=False):
+                if (budget <= 0 or engine.total_cost(selection) <= budget) and engine.is_compatible(selection, use_prolog=False):
                     valid_brute += 1
+                    value = engine.objective(selection, use_case)
+                    best_brute = value if best_brute is None else max(best_brute, value)
             ms_sin_poda: object = round((perf_counter() - start) * 1000, 2)
-            coinciden = "si" if valid_brute == stats["completas"] else "NO"
+            coinciden = "si" if valid_brute == stats["completas"] and best_brute == best_pruned else "NO"
             ahorro = f"{ms_sin_poda / ms_con_poda:.0f}x" if ms_con_poda else "-"
         else:
             ms_sin_poda = "no medido"
+            best_brute = "no medido"
             coinciden = "-"
             ahorro = "-"
 
@@ -281,6 +289,8 @@ def run_complexity_experiment(
                 "ms_con_poda": ms_con_poda,
                 "ms_sin_poda": ms_sin_poda,
                 "ahorro": ahorro,
+                "objetivo_con_poda": best_pruned,
+                "objetivo_sin_poda": best_brute,
                 "mismo_resultado": coinciden,
             }
         )

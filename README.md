@@ -1,103 +1,115 @@
-# Sistema Experto para Configuracion de PCs
+# Sistema experto para configurar PCs
 
-Primera iteracion funcional del TP de Logica y Algoritmia. La app permite seleccionar componentes de PC, validar compatibilidad, explicar incompatibilidades, evaluar presupuesto, recomendar una configuracion y probar modelos teoricos minimos.
+Trabajo final de Algorítmica y Lógica Computacional. Ayuda a elegir una PC compatible, evalúa su adecuación al uso y controla el presupuesto. Incluye bot por intenciones, motor Prolog, búsqueda con poda y modelos formales ejecutables.
 
-## Funcionalidades
+## Iniciar
 
-- Configurador libre de CPU, motherboard, RAM, GPU, storage, fuente, gabinete y cooler.
-- Interfaz guiada paso a paso con progreso visual, tarjetas de estado y diagnostico lateral.
-- Filtros dinamicos para ocultar opciones incompatibles con lo ya seleccionado.
-- Validacion explicada: socket, DDR, storage, gabinete, fuente, cooler y conectores de GPU.
-- Adecuacion por tipo de uso: gaming, estudio, trabajo, edicion, CAD, simulacion, programacion y uso general.
-- Recomendacion automatica de build dentro del presupuesto, con busqueda por backtracking y poda (la fuerza bruta queda como referencia para el experimento).
-- Asistente simple por intenciones: faltantes, presupuesto, compatibilidad, siguiente paso y adecuacion.
-- Editor de componentes sobre `data/components.json` (57 componentes, con incompatibilidades deliberadas: 4 sockets, DDR4/DDR5, ATX/mATX/ITX, fuentes ATX/SFX).
-- Simulacion del automata del proceso y de una Maquina de Turing real (cinta, cabezal y funcion de transicion explicita) que decide L = {w#w}.
-- Experimento de complejidad que mide el mismo problema con y sin poda, y verifica que las dos estrategias encuentran las mismas configuraciones validas.
-
-## Ejecutar
+Entorno verificado: Windows, Python 3.12, dependencias fijadas en `requirements.txt` y SWI-Prolog 11.0.3 de 64 bits.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python app.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+winget install --id SWI-Prolog.SWI-Prolog --exact --silent --accept-package-agreements --accept-source-agreements
+.\.venv\Scripts\python.exe app.py
 ```
 
-Gradio mostrara una URL local, normalmente:
+Abrir **http://127.0.0.1:7860**. Para detener: Ctrl+C. Si ya existe `.venv`, alcanza con el último comando. El bridge detecta la instalación habitual de SWI-Prolog aunque la terminal tenga el PATH anterior.
 
-```text
-http://127.0.0.1:7860
+Otro puerto: `$env:APP_PORT="7861"` antes de iniciar. Para compartir con un compañero por Live Share, compartir el puerto de la aplicación. También existe `GRADIO_SHARE=1` para solicitar un enlace temporal público de Gradio; no hace falta para usarla localmente.
+
+## Dos modos, una configuración
+
+- **Básico · guiado 3D:** ocho pasos con explicaciones cortas, opciones ordenadas por precio y compatibilidad, avance habilitado al elegir y presupuesto visible. La PC incorpora cada componente con una animación. Permite arrastrar, zoom, despiece, centrar, pausar el giro y encender la iluminación cuando está completa. Los modelos son ilustrativos; cambian según atributos como formato de motherboard, longitud de GPU, cantidad de módulos y tamaño de cooler. No son modelos CAD de fabricantes.
+- **Experto · todos los datos:** ocho selectores directos, atributos completos, diagnóstico de compatibilidad, adecuación y presupuesto, navegación por componente y recomendación automática.
+
+Se puede cambiar de modo sin perder selecciones ni reiniciar la escena. El modo experto permite explorar selecciones incompatibles y ver por qué fallan. En el guiado las opciones se filtran por las restricciones relacionadas. El estado de selección es por sesión; el catálogo editable es compartido.
+
+La interfaz usa una paleta oscura unificada, independiente del tema del sistema: fondos carbón, superficies pizarra, texto claro y acentos lima. Los colores semánticos distinguen compatibilidad, advertencias y errores. La paleta y el tema nativo de Gradio se centralizan en `src/theme.py`.
+
+Three.js r160.1 está incluido en `web/vendor`, con su licencia MIT. La demo 3D funciona sin descargar recursos de terceros. Requiere WebGL; si no está disponible se informa y siguen funcionando los selectores y el modo experto. Respeta `prefers-reduced-motion` y pausa el render al ocultarse.
+
+## Prolog y respaldo
+
+Al iniciar, `app.py` conecta PySwip con SWI-Prolog, exporta el JSON a `prolog/generated_facts.pl` y adjunta el bridge al motor. **Las validaciones interactivas consultan las reglas Prolog cuando está disponible.** La búsqueda intensiva usa la implementación Python para evitar el costo de consultas entre lenguajes en cada nodo. La configuración resultante se valida al mostrarse.
+
+Si una consulta de inferencia falla, se activa el respaldo Python y se muestra el error; el indicador de la pestaña Prolog se actualiza periódicamente. El botón **Reconectar motor Prolog** permite recuperarlo. El editor regenera hechos después de guardar o borrar. El bridge serializa las consultas de los hilos de Gradio.
+
+En la pestaña Prolog, botón Consultar o Enter:
+
+```prolog
+compatible_cpu_mb('ryzen_7_7700', MB)
+compatible_cpu_mb('ryzen_7_7700', 'gigabyte_b760m')
+potencia_requerida('i9_13900k', 'rtx_4090', W)
 ```
 
-## Pruebas
+La primera devuelve varias motherboards; la segunda, `false`. Se muestran hasta 100 soluciones para evitar volcar catálogos completos en pantalla. La consola está pensada para uso educativo local con consultas de confianza.
+
+## Búsqueda y teoría
+
+El catálogo tiene 57 componentes: `10 × 10 × 6 × 10 × 5 × 6 × 5 × 5 = 4.500.000` combinaciones. Se elige un componente de cada categoría; si alguna está vacía no se devuelve una PC parcial.
+
+La recomendación maximiza el puntaje ponderado por uso menos 80 por cada criterio de adecuación incumplido. La poda descarta incompatibilidades ya decididas y ramas cuyo costo mínimo posible supera el presupuesto. Presupuesto ≤ 0 significa sin tope. La pestaña teórica compara **cantidad de soluciones y mejor objetivo incluyendo penalizaciones**, sin exigir la misma selección cuando hay empates. Por encima de 400.000 combinaciones no se mide fuerza bruta en la interfaz.
+
+Con ocho categorías fijas y n opciones, la enumeración es O(n⁸), bajo costo acotado de reglas. El experimento no demuestra NP-completitud. El informe explica una generalización con cantidad variable de categorías y compatibilidades arbitrarias, y la distingue del programa implementado.
+
+El autómata modela secuencias del proceso y se simula aparte de la navegación. La MT compara cadenas del lenguaje `{w#w}` con cinta, cabezal y transición explícita. Para un catálogo finito de sockets alcanzaría un autómata finito: la MT es didáctica. Su corte de 10.000 pasos se informa; no es una prueba de rechazo matemático.
+
+## Verificación
 
 ```powershell
-.\.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python.exe -m pytest -q -rs
 ```
 
-Las pruebas de `tests/test_prolog_parity.py` requieren SWI-Prolog; si no esta instalado
-aparecen como `skipped` en lugar de fallar.
-
-La comparacion poda vs fuerza bruta a escala completa (~20 s) esta salteada por defecto:
+Las pruebas Prolog se omiten si SWI-Prolog no está disponible. Para correr **todas**, incluida la comparación a escala completa:
 
 ```powershell
-$env:RUN_SLOW_TESTS=1; .\.venv\Scripts\python -m pytest tests/test_search.py
+$env:RUN_SLOW_TESTS="1"
+.\.venv\Scripts\python.exe -m pytest -q -rs
 ```
 
-## Prolog opcional
+La prueba completa puede tardar varios minutos. El registro de la entrega está en `docs/validacion.txt`.
+
+Prueba visual reproducible, con la app iniciada en el puerto 7861:
 
 ```powershell
-.\.venv\Scripts\python -m src.prolog_bridge
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe scripts/check_ui.py
 ```
 
-Ese comando genera `prolog/generated_facts.pl` desde el JSON. Si SWI-Prolog esta instalado, tambien prueba una consulta con PySwip.
+Se puede elegir otra URL con `APP_URL`. Verifica WebGL, selección y navegación, despiece, zoom, escena persistente al cambiar de modo, armado completo, encendido, consultas Prolog con y sin soluciones, móvil y movimiento reducido. Guarda capturas en `.artifacts/`.
 
-## Busqueda y complejidad
+## Informe final
 
-El espacio de configuraciones es el producto cartesiano de las ocho categorias:
-10 x 10 x 6 x 10 x 5 x 6 x 5 x 5 = **4.500.000 combinaciones**.
+- [Informe HTML con gráficos](docs/informe_final.html): autónomo, se abre sin conexión y se puede imprimir.
+- [Informe PDF](docs/informe_final.pdf).
+- [Fuente Markdown](docs/informe_final.md).
+- Diagramas SVG, tabla de transiciones y datos medidos en `docs/`.
 
-Enumerarlas todas tarda ~95 s. La busqueda con poda (`ExpertEngine.search_configurations`)
-recorre las categorias en orden de dependencia y descarta una rama entera apenas la
-seleccion parcial viola una regla o no entra en el presupuesto: explora ~152.000 nodos
-y tarda ~2,5 s. Encuentra exactamente el mismo optimo, y eso esta testeado.
+Regenerar (requiere dependencias de desarrollo; `--pdf` usa Chromium):
 
-La pestana **Teoria funcional** mide las dos estrategias lado a lado:
-
-```text
-por_categoria  combinaciones  validas  nodos_con_poda  ms_con_poda  ms_sin_poda  ahorro
-            2            256       16              52         0.40         4.11     10x
-            3          6.561      378             651         5.97        93.30     16x
-            4         65.536    7.296          10.036        96.36       933.13     10x
-            5        390.625   30.600          44.775       414.84     5.696.30     14x
+```powershell
+.\.venv\Scripts\python.exe scripts/generate_report.py --pdf
 ```
 
 ## Estructura
 
 ```text
-app.py                    Interfaz Gradio
-data/components.json      Dataset inicial editable
-prolog/knowledge_base.pl  Reglas Prolog base
-prolog/generated_facts.pl Hechos generados desde JSON
-src/expert_engine.py      Motor experto funcional
-src/prolog_bridge.py      Exportacion e integracion opcional PySwip
-src/formal_models.py      Automata, Turing y experimento
-tests/test_engine.py      Casos de prueba del motor experto
-tests/test_search.py      Poda vs fuerza bruta, y cobertura del dataset
-tests/test_formal_models.py  Automata y Maquina de Turing
-tests/test_prolog_parity.py  Equivalencia entre el motor Python y Prolog
+app.py                       Interfaz Gradio y eventos
+src/expert_engine.py         Validación, perfiles, búsqueda y editor
+src/prolog_bridge.py         Exportación y consultas SWI-Prolog/PySwip
+src/formal_models.py         Autómata, MT y experimento
+src/guided_ui.py             Presentación del guiado y estado de la escena
+src/theme.py                 Paleta oscura y tema de controles nativos
+web/builder.html             Estudio 3D y controles accesibles
+web/scene.js                 Geometrías, cámara, animaciones y sincronización
+web/vendor/                 Three.js y licencia
+data/components.json         Catálogo editable
+prolog/knowledge_base.pl     Reglas declarativas
+prolog/generated_facts.pl    Hechos derivados del catálogo
+tests/                      Pruebas del motor, modelos e integración
+scripts/                    Informe reproducible y prueba visual
+docs/                       Informe, diagramas, mediciones y validación
 ```
 
-## Nota sobre Prolog
-
-`prolog/knowledge_base.pl` es la fuente de verdad conceptual del sistema experto. La app
-incluye ademas un motor Python en `src/expert_engine.py` para que la demo corra en
-maquinas sin SWI-Prolog instalado.
-
-Que los dos digan lo mismo no es una promesa: se verifica en `tests/test_prolog_parity.py`,
-que compara los veredictos de ambos motores sobre una muestra de configuraciones completas
-y sobre la formula de potencia requerida. Esas pruebas se saltean solas si SWI-Prolog o
-PySwip no estan disponibles, asi que conviene correrlas al menos una vez en Colab.
-
-Pendiente: que `app.py` consulte a Prolog cuando esta disponible, en lugar de usar siempre
-el motor Python.
+Los precios y puntajes son orientativos. Las reglas cubren una parte de la compatibilidad real: no certifican BIOS, todos los conectores ni encastres exactos. El bot reconoce un conjunto acotado de intenciones. El prototipo está preparado para una demo local, con un catálogo compartido y sin control de acceso.

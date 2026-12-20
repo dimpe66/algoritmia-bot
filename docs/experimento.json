@@ -1,0 +1,63 @@
+{
+  "python": "3.12.10",
+  "perfil": "Gaming",
+  "presupuesto": 1500,
+  "resultados": [
+    {
+      "por_categoria": 1,
+      "combinaciones": 1,
+      "validas": 0,
+      "nodos_con_poda": 2,
+      "podados_reglas": 1,
+      "podados_presupuesto": 0,
+      "ms_con_poda": 0.06,
+      "ms_sin_poda": 0.06,
+      "ahorro": "1x",
+      "objetivo_con_poda": null,
+      "objetivo_sin_poda": null,
+      "mismo_resultado": "si"
+    },
+    {
+      "por_categoria": 2,
+      "combinaciones": 256,
+      "validas": 16,
+      "nodos_con_poda": 52,
+      "podados_reglas": 11,
+      "podados_presupuesto": 0,
+      "ms_con_poda": 0.7,
+      "ms_sin_poda": 9.8,
+      "ahorro": "14x",
+      "objetivo_con_poda": 393.4,
+      "objetivo_sin_poda": 393.4,
+      "mismo_resultado": "si"
+    },
+    {
+      "por_categoria": 3,
+      "combinaciones": 6561,
+      "validas": 378,
+      "nodos_con_poda": 651,
+      "podados_reglas": 57,
+      "podados_presupuesto": 0,
+      "ms_con_poda": 19.14,
+      "ms_sin_poda": 297.81,
+      "ahorro": "16x",
+      "objetivo_con_poda": 780.4,
+      "objetivo_sin_poda": 780.4,
+      "mismo_resultado": "si"
+    },
+    {
+      "por_categoria": 4,
+      "combinaciones": 65536,
+      "validas": 7296,
+      "nodos_con_poda": 10036,
+      "podados_reglas": 232,
+      "podados_presupuesto": 0,
+      "ms_con_poda": 324.8,
+      "ms_sin_poda": 2402.7,
+      "ahorro": "7x",
+      "objetivo_con_poda": 848.4,
+      "objetivo_sin_poda": 848.4,
+      "mismo_resultado": "si"
+    }
+  ]
+}

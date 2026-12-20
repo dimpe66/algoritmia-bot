@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import html
 import os
 from pathlib import Path
 from typing import Any
@@ -10,10 +11,13 @@ import pandas as pd
 
 from src.expert_engine import COMPONENT_SCHEMA, CATEGORIES, CATEGORY_LABELS, USE_PROFILES, ExpertEngine
 from src.formal_models import Automaton, SocketTuringMachine, run_complexity_experiment
-from src.prolog_bridge import PrologBridge
+from src.guided_ui import GUIDED_CSS, guided_content, scene_state, studio_html
+from src.prolog_bridge import PROLOG_LOCK, PrologBridge
+from src.theme import DARK_CSS, DARK_HEAD, DARK_INIT, dark_theme
 
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent
+gr.set_static_paths(paths=[ROOT / "web" / "vendor"])
 engine = ExpertEngine(ROOT / "data" / "components.json")
 
 # El motor de inferencia del sistema experto es Prolog: con el bridge conectado,
@@ -94,93 +98,17 @@ APP_CSS = """
    =========================================================================== */
 
 :root {
-  /* superficies */
-  --bg: #eef2f8;
-  --bg-tint-a: rgba(58, 106, 240, .10);
-  --bg-tint-b: rgba(12, 148, 136, .10);
-  --surface: #ffffff;
-  --surface-2: #f7f9fd;
-  --surface-3: #eef2f8;
-
-  /* texto */
-  --ink: #141b2d;
-  --ink-2: #3d4861;
-  --muted: #6b7690;
-
-  /* lineas */
-  --line: #dde4ee;
-  --line-strong: #c6d0e0;
-
-  /* acentos */
-  --accent: #3358e0;
-  --accent-soft: #eaefff;
-  --accent-ink: #21409c;
-  --teal: #0c8f86;
-
-  /* semanticos */
-  --ok: #12764c;
-  --ok-soft: #eefaf3;
-  --ok-line: #9cd8ba;
-  --warn: #9a6a12;
-  --warn-soft: #fff9ec;
-  --warn-line: #eccd8d;
-  --bad: #b3261e;
-  --bad-soft: #fff4f3;
-  --bad-line: #f0aaa4;
-
-  /* forma */
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 16px;
   --r-xl: 22px;
   --r-pill: 999px;
-
-  /* profundidad */
-  --sh-1: 0 1px 2px rgba(20, 27, 45, .05), 0 1px 3px rgba(20, 27, 45, .04);
-  --sh-2: 0 2px 4px rgba(20, 27, 45, .04), 0 6px 16px rgba(20, 27, 45, .07);
-  --sh-3: 0 10px 30px rgba(20, 27, 45, .10), 0 2px 6px rgba(20, 27, 45, .05);
-  --sh-accent: 0 6px 20px rgba(51, 88, 224, .22);
-
-  /* movimiento */
   --ease: cubic-bezier(.22, .68, .3, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --fast: .16s;
   --mid: .3s;
   --slow: .55s;
-
   --shell: 1380px;
-}
-
-/* Gradio puede poner .dark si el sistema esta en oscuro. Solo se redefinen
-   tokens: ninguna regla de abajo depende del modo. */
-.dark {
-  --bg: #0e1320;
-  --bg-tint-a: rgba(80, 124, 255, .14);
-  --bg-tint-b: rgba(12, 172, 158, .12);
-  --surface: #161d2e;
-  --surface-2: #1b2334;
-  --surface-3: #212a3d;
-  --ink: #eaeffb;
-  --ink-2: #c3cde0;
-  --muted: #8e9ab4;
-  --line: #2a3448;
-  --line-strong: #3a4761;
-  --accent: #7d9bff;
-  --accent-soft: #1e2947;
-  --accent-ink: #b9c9ff;
-  --teal: #4fd6c6;
-  --ok: #6bdaa6;
-  --ok-soft: #14291f;
-  --ok-line: #2c5d43;
-  --warn: #f0c274;
-  --warn-soft: #2a2213;
-  --warn-line: #5f4c23;
-  --bad: #ff9a92;
-  --bad-soft: #2c1715;
-  --bad-line: #663230;
-  --sh-1: 0 1px 2px rgba(0, 0, 0, .3);
-  --sh-2: 0 2px 4px rgba(0, 0, 0, .25), 0 6px 16px rgba(0, 0, 0, .3);
-  --sh-3: 0 10px 30px rgba(0, 0, 0, .4);
 }
 
 /* ------------------------------------------- puente con el tema de gradio --- */
@@ -204,7 +132,7 @@ APP_CSS = """
   --input-radius: var(--r-sm);
 
   --button-primary-background-fill: var(--accent);
-  --button-primary-text-color: #ffffff;
+  --button-primary-text-color: var(--on-accent);
   --button-secondary-background-fill: var(--surface-2);
   --button-secondary-text-color: var(--ink-2);
   --button-large-radius: var(--r-md);
@@ -470,7 +398,7 @@ body { background: var(--bg) !important; }
 .option-note b { color: var(--ink) !important; }
 .count-chip {
   display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px;
-  border-radius: var(--r-pill); background: var(--accent); color: #fff !important;
+  border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent) !important;
   font-size: 12px; font-weight: 800;
   animation: pop var(--mid) var(--ease-out) both;
 }
@@ -626,7 +554,7 @@ body { background: var(--bg) !important; }
 .gradio-container button:active { transform: translateY(0); }
 button.primary-action {
   background: var(--accent) !important;
-  color: #ffffff !important;
+  color: var(--on-accent) !important;
   border: 1px solid var(--accent) !important;
   box-shadow: var(--sh-accent) !important;
 }
@@ -1065,6 +993,7 @@ def expert_html(selection: dict[str, str | None], use_case: str, min_budget: int
       <h3>Diagnostico experto
         <span class="engine-badge {"" if engine.prolog_available else "fallback"}">motor: {engine.reasoner}</span>
       </h3>
+      {f'<p class="guided-notice bad">{html.escape(bridge.error)}</p>' if bridge.error else ''}
       <h4>1 · Compatibilidad</h4>
       <div class="checks">{render(checks, "Elegi al menos dos componentes relacionados para validar compatibilidad.", "bad")}</div>
       <h4>2 · Adecuacion a {use_case}</h4>
@@ -1087,6 +1016,49 @@ def current_choice_update(selection: dict[str, str | None], step_index: int) -> 
     return gr.update(label=f"Opciones compatibles de {CATEGORY_LABELS[category]}", choices=choices, value=value)
 
 
+def guided_updates(selection, step, use_case, budget):
+    heading, choices, value, summary = guided_content(engine, selection, step, budget, use_case)
+    if bridge.error:
+        summary += '<div class="guided-notice">Motor de respaldo Python activo. Revisá el estado en la pestaña Prolog.</div>'
+    return [heading, gr.update(choices=choices, value=value), summary,
+            scene_state(engine, selection, CATEGORIES[step]),
+            gr.update(interactive=step > 0),
+            gr.update(value="Revisar mi PC ✓" if step == len(CATEGORIES)-1 else "Continuar →",
+                      interactive=bool(selection.get(CATEGORIES[step])))]
+
+
+def select_direct_component(category, value, selection, step, use_case, low, high):
+    selection = dict(selection or blank_selection())
+    selection[category] = value if engine.by_id(category, value) else None
+    return render_state(selection, CATEGORIES.index(category), use_case, low, high)
+
+
+def select_guided_component(value, selection, step, use_case, low, high):
+    return select_direct_component(CATEGORIES[clamp_step(step)], value, selection, step, use_case, low, high)
+
+
+def advance_guided(selection, step, use_case, low, high):
+    selection = selection or blank_selection()
+    if not selection.get(CATEGORIES[clamp_step(step)]):
+        gr.Warning("Elegí un componente para continuar.")
+        return render_state(selection, step, use_case, low, high)
+    if step == len(CATEGORIES)-1:
+        missing = engine.missing_categories(selection)
+        if missing:
+            gr.Info("Todavía faltan piezas. Vamos a completar tu PC.")
+            step = CATEGORIES.index(missing[0])
+        else:
+            checks = engine.compatibility_checks(selection)
+            if any(not check.ok for check in checks):
+                gr.Warning("Hay incompatibilidades. Revisalas en el modo experto.")
+            elif high > 0 and engine.total_cost(selection) > high:
+                gr.Warning("Tu PC es compatible, pero supera el presupuesto.")
+            else:
+                gr.Info("¡Tu PC está armada! Podés revisar el detalle en el modo experto.")
+        return render_state(selection, step, use_case, low, high)
+    return move_step(1, selection, step, use_case, low, high)
+
+
 def render_state(selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
     step_index = clamp_step(step_index)
     selection = selection or blank_selection()
@@ -1099,6 +1071,8 @@ def render_state(selection: dict[str, str | None], step_index: int, use_case: st
         component_detail_html(selection, step_index),
         build_html(selection, use_case, int(min_budget or 0), int(max_budget or 0)),
         expert_html(selection, use_case, int(min_budget or 0), int(max_budget or 0)),
+        *guided_updates(selection, step_index, use_case, int(max_budget or 0)),
+        *[gr.update(choices=[(choice_label(cat, item), item["id"]) for item in engine.components[cat]], value=selection.get(cat)) for cat in CATEGORIES],
     ]
 
 
@@ -1125,8 +1099,9 @@ def recommended_step(selection: dict[str, str | None], step_index: int, use_case
 
 
 def recommend_build(use_case: str, max_budget: int):
-    selection, _ = engine.recommend_build(use_case, int(max_budget or 0))
+    selection, message = engine.recommend_build(use_case, int(max_budget or 0))
     if not selection:
+        gr.Warning(message)
         selection = blank_selection()
     return render_state(selection, len(CATEGORIES) - 1, use_case, 0, max_budget)
 
@@ -1334,7 +1309,7 @@ def prolog_status_html() -> str:
       </h3>
       <div class="checks">
         <div class="check bad" style="--i:0">{status_icon("bad")}<div>
-          <b>SWI-Prolog no disponible.</b> {bridge.error}</div></div>
+          <b>SWI-Prolog no disponible.</b> {html.escape(bridge.error)}</div></div>
         <div class="check" style="--i:1">{status_icon("info")}<div>
           La app sigue funcionando con el motor Python equivalente de
           <code>src/expert_engine.py</code>.</div></div>
@@ -1361,6 +1336,8 @@ def run_prolog_query(goal: str) -> str:
     lines = [f"{len(answers)} solucion(es):", ""]
     for answer in answers:
         lines.append("  " + ",  ".join(f"{name} = {value}" for name, value in answer.items()))
+    if len(answers) == 100:
+        lines.append("\nSe muestran como máximo 100 soluciones. Acotá la consulta para ver otras.")
     return "\n".join(lines)
 
 
@@ -1371,6 +1348,12 @@ def prolog_rules_text() -> str:
 def prolog_facts_text() -> str:
     path = ROOT / "prolog" / "generated_facts.pl"
     return path.read_text(encoding="utf-8") if path.exists() else "Todavia no se generaron hechos."
+
+
+def reconnect_prolog():
+    with PROLOG_LOCK:
+        bridge.connect()
+    return prolog_status_html(), prolog_facts_text()
 
 
 def tab_intro(title: str, body: str, hints: list[tuple[str, str]] | None = None) -> str:
@@ -1430,24 +1413,49 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
         max_budget = gr.Number(value=1500, precision=0, label="Presupuesto maximo")
 
     with gr.Tab("Configurador"):
-        progress = gr.HTML()
-        with gr.Row(elem_classes=["workspace"]):
-            with gr.Column(scale=7):
-                step_header = gr.HTML()
-                component_choice = gr.Radio(label="Opciones compatibles", choices=[], elem_id="component_choice")
-                selected_detail = gr.HTML()
-                # Dos filas: primero navegar entre pasos, despues las acciones
-                # sobre la configuracion entera. Los cinco juntos no entraban.
-                with gr.Row(elem_classes=["nav-row"]):
-                    prev_button = gr.Button("‹ Anterior", elem_classes=["ghost-action"])
-                    next_button = gr.Button("Siguiente ›", elem_classes=["primary-action"])
-                with gr.Row(elem_classes=["nav-row"]):
-                    recommended_button = gr.Button("Ir al paso recomendado", elem_classes=["ghost-action"])
-                    recommend_button = gr.Button("Armar automaticamente", elem_classes=["ghost-action"])
-                    reset_button = gr.Button("Limpiar todo", elem_classes=["danger-action"])
-            with gr.Column(scale=4):
-                build_panel = gr.HTML()
-                expert_panel = gr.HTML()
+        gr.HTML('<div class="studio-intro"><div><h1>Armá algo tuyo.</h1><p>Una PC para lo que te gusta hacer. Pieza a pieza.</p></div><span class="studio-mark">PC / BUILD STUDIO</span></div>')
+        mode_picker = gr.Radio(["Básico · guiado 3D", "Experto · todos los datos"], value="Básico · guiado 3D", show_label=False, elem_id="mode_picker")
+        # Cambiar visible en una Column desmonta su iframe en Gradio.
+        # Usar CSS mantiene la cámara, recursos GPU y animaciones existentes.
+        scene_data = gr.HTML(elem_id="scene_state")
+        with gr.Column(elem_id="guided_mode") as guided_mode:
+            with gr.Row(elem_id="guided_layout"):
+                with gr.Column(scale=7, min_width=320):
+                    gr.HTML(studio_html(ROOT), padding=False)
+                    gr.HTML('<div class="guided-footer"><span>Explorá el interior de tu próxima PC.</span><span>Arrastrá para girar · zoom con la rueda</span></div>')
+                with gr.Column(scale=4, min_width=300, elem_id="guided_controls"):
+                    guided_header = gr.HTML()
+                    guided_choices = gr.Radio(choices=[], label="Elegí un componente", show_label=False, elem_id="guided_choices")
+                    guided_status = gr.HTML()
+                    with gr.Row():
+                        guided_prev = gr.Button("Volver", elem_id="guided_prev", scale=1)
+                        guided_next = gr.Button("Continuar →", elem_id="guided_next", scale=2)
+                    guided_auto = gr.Button("Elegí por mí según mi presupuesto", elem_id="guided_auto")
+        with gr.Column(elem_id="expert_mode") as expert_mode:
+            with gr.Accordion("Selección directa · todos los componentes", open=True):
+                direct_selectors = []
+                for row in range(2):
+                    with gr.Row():
+                        for cat in CATEGORIES[row*4:row*4+4]:
+                            direct_selectors.append(gr.Dropdown(label=CATEGORY_LABELS[cat], choices=[], value=None, interactive=True))
+            progress = gr.HTML()
+            with gr.Row(elem_classes=["workspace"]):
+                with gr.Column(scale=7):
+                    step_header = gr.HTML()
+                    component_choice = gr.Radio(label="Opciones compatibles", choices=[], elem_id="component_choice")
+                    selected_detail = gr.HTML()
+                    # Dos filas: primero navegar entre pasos, despues las acciones
+                    # sobre la configuracion entera. Los cinco juntos no entraban.
+                    with gr.Row(elem_classes=["nav-row"]):
+                        prev_button = gr.Button("‹ Anterior", elem_classes=["ghost-action"])
+                        next_button = gr.Button("Siguiente ›", elem_classes=["primary-action"])
+                    with gr.Row(elem_classes=["nav-row"]):
+                        recommended_button = gr.Button("Ir al paso recomendado", elem_classes=["ghost-action"])
+                        recommend_button = gr.Button("Armar automaticamente", elem_classes=["ghost-action"])
+                        reset_button = gr.Button("Limpiar todo", elem_classes=["danger-action"])
+                with gr.Column(scale=4):
+                    build_panel = gr.HTML()
+                    expert_panel = gr.HTML()
 
     with gr.Tab("Asistente"):
         gr.HTML(tab_intro(
@@ -1515,6 +1523,8 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             ],
         ))
         prolog_status = gr.HTML(prolog_status_html())
+        prolog_reconnect = gr.Button("Reconectar motor Prolog")
+        prolog_poll = gr.Timer(value=4)
         prolog_goal = gr.Textbox(value="compatible_cpu_mb('ryzen_7_7700', MB)", label="Consulta Prolog")
         prolog_run = gr.Button("Consultar", elem_classes=["primary-action"])
         prolog_output = gr.Textbox(label="Respuesta del motor", lines=12)
@@ -1524,12 +1534,13 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             prolog_facts = gr.Code(value=prolog_facts_text(), label="generated_facts.pl")
 
     with gr.Tab("Teoria funcional"):
+        gr.File(value=str(ROOT / "docs" / "informe_final.pdf"), label="Informe final · PDF con diagramas", interactive=False)
         gr.HTML(tab_intro(
             "Los temas de la materia, ejecutandose",
             "Los tres modelos formales del trabajo, funcionando de verdad y no solo descritos: "
             "un automata finito para el flujo del proceso, una Maquina de Turing que decide "
             "compatibilidad, y la medicion experimental de por que buscar la mejor "
-            "configuracion es un problema duro.",
+            "configuración requiere explorar muchas combinaciones; el experimento no demuestra NP-completitud.",
         ))
 
         gr.HTML(section(
@@ -1550,12 +1561,11 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
         gr.HTML(section(
             "Maquina de Turing",
             "Compatibilidad de socket como el lenguaje L = {w#w}",
-            "Comparar el socket del CPU con el de la motherboard es decidir si una cadena tiene "
-            "la forma <code>w#w</code>. Ese lenguaje <b>no es regular</b> (el automata deberia "
-            "recordar la primera mitad entera) ni <b>libre de contexto</b> (una pila resuelve "
-            "<code>w#w<sup>R</sup></code>, con la segunda mitad invertida, pero no en el mismo "
-            "orden). Por eso hace falta una MT: no hay modelo mas debil que lo decida. "
-            "La traza muestra la cinta, el cabezal entre corchetes y el simbolo de marcado.",
+            "Modelo didáctico de igualdad de cadenas: la cinta marca y compara símbolos en "
+            "<code>w#w</code>. Para el catálogo finito de sockets alcanzaría un autómata finito. "
+            "El lenguaje general, de longitud no acotada y alfabeto de al menos dos símbolos, "
+            "no es libre de contexto; un autómata linealmente acotado también lo decide. "
+            "La simulación tiene un límite de 10.000 pasos, que se informa si se alcanza.",
         ))
         with gr.Row():
             cpu_socket = gr.Textbox(value="AM5", label="Socket del CPU")
@@ -1568,7 +1578,7 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             "Cuanto ahorra podar el espacio de busqueda",
             "El mismo problema resuelto de dos formas: enumerando todas las combinaciones, y "
             "descartando ramas apenas violan una regla. La columna <code>mismo_resultado</code> "
-            "confirma que la poda no cambia el optimo, solo el camino. Con 5 componentes por "
+            "compara la cantidad de soluciones y el mejor objetivo con penalizaciones. O(n^8) con ocho categorías fijas. Con 5 componentes por "
             "categoria la enumeracion completa ya tarda segundos; por encima se saltea sola.",
         ))
         with gr.Row():
@@ -1577,8 +1587,25 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             experiment_button = gr.Button("Medir complejidad", elem_classes=["primary-action"])
         experiment_table = gr.Dataframe(label="Resultados del experimento")
 
-    ui_outputs = [selection_state, step_state, progress, step_header, component_choice, selected_detail, build_panel, expert_panel]
-    component_choice.change(select_component, [component_choice, selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
+    ui_outputs = [selection_state, step_state, progress, step_header, component_choice, selected_detail, build_panel, expert_panel, guided_header, guided_choices, guided_status, scene_data, guided_prev, guided_next, *direct_selectors]
+    mode_picker.change(fn=None, inputs=mode_picker, js="""(mode) => {
+        const basic = mode.startsWith('Básico');
+        document.getElementById('guided_mode').style.setProperty('display', basic ? 'flex' : 'none', 'important');
+        document.getElementById('expert_mode').style.setProperty('display', basic ? 'none' : 'flex', 'important');
+        return [];
+    }""")
+    guided_inputs = [selection_state, step_state, use_case, min_budget, max_budget]
+    guided_choices.input(select_guided_component, [guided_choices, *guided_inputs], ui_outputs)
+    guided_prev.click(lambda *args: move_step(-1, *args), guided_inputs, ui_outputs)
+    guided_next.click(advance_guided, guided_inputs, ui_outputs)
+    guided_auto.click(recommend_build, [use_case, max_budget], ui_outputs)
+    for category, selector in zip(CATEGORIES, direct_selectors):
+        selector.input(lambda value, selection, step, use, low, high, cat=category: select_direct_component(cat, value, selection, step, use, low, high), [selector, *guided_inputs], ui_outputs)
+    prolog_run.click(run_prolog_query, prolog_goal, prolog_output)
+    prolog_goal.submit(run_prolog_query, prolog_goal, prolog_output)
+    prolog_reconnect.click(reconnect_prolog, outputs=[prolog_status, prolog_facts])
+    prolog_poll.tick(prolog_status_html, outputs=prolog_status, show_progress="hidden")
+    component_choice.input(select_component, [component_choice, selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     prev_button.click(lambda selection, step, use, min_b, max_b: move_step(-1, selection, step, use, min_b, max_b), [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     next_button.click(lambda selection, step, use, min_b, max_b: move_step(1, selection, step, use, min_b, max_b), [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     recommended_button.click(recommended_step, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
@@ -1634,7 +1661,10 @@ if __name__ == "__main__":
     # mostrar la demo sin que el otro instale nada, y para correr en Colab.
     share = os.environ.get("GRADIO_SHARE", "").lower() in {"1", "true", "si"}
     demo.launch(
-        css=APP_CSS,
-        theme=gr.themes.Soft(primary_hue="blue", neutral_hue="slate"),
+        css=APP_CSS + GUIDED_CSS + DARK_CSS,
+        head=DARK_HEAD,
+        js=DARK_INIT,
+        server_port=int(os.environ.get("APP_PORT", "7860")),
+        theme=dark_theme(),
         share=share,
     )
