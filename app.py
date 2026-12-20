@@ -3,21 +3,31 @@ from __future__ import annotations
 import json
 import html
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import gradio as gr
 import pandas as pd
 
-from src.expert_engine import COMPONENT_SCHEMA, CATEGORIES, CATEGORY_LABELS, USE_PROFILES, ExpertEngine
-from src.formal_models import Automaton, SocketTuringMachine, run_complexity_experiment
-from src.guided_ui import GUIDED_CSS, guided_content, scene_state, studio_html
+from src.expert_engine import COMPONENT_SCHEMA, CATEGORIES, CATEGORY_LABELS, USE_PROFILES, ExpertEngine, profile_label, budget_range_error
+from src.formal_models import Automaton, run_complexity_experiment
+from src.guided_ui import (GUIDED_CSS, guided_content, scene_state, studio_html,
+                           HEADER_JS, BUILD_TOOLS_JS, build_tools_html, context_actions_html,
+                           SCENE_EVENTS_JS, SCENE_FOCUS_JS)
 from src.prolog_bridge import PROLOG_LOCK, PrologBridge
 from src.theme import DARK_CSS, DARK_HEAD, DARK_INIT, dark_theme
+from src.building_ux import (PROFILES, profile_picker_html, PROFILE_JS, CARDS_JS, SAVINGS_JS,
+                             AUTO_DIALOG, AUTO_JS, OPEN_AUTO_JS, REVIEW_JS,
+                             EDIT_DIALOG, EDIT_JS, open_edit_js, edit_build_selection,
+                             budget_feedback_html, BUDGET_JS)
+from src.build_report import create_build_report
+from src.turing_ui import TURING_CSS, simulation_data, turing_data_html, turing_scene_html
 
 
 ROOT = Path(__file__).resolve().parent
-gr.set_static_paths(paths=[ROOT / "web" / "vendor"])
+REPORT_DIR = Path(tempfile.mkdtemp(prefix="pc-build-reports-"))
+gr.set_static_paths(paths=[ROOT / "web" / "vendor", REPORT_DIR])
 engine = ExpertEngine(ROOT / "data" / "components.json")
 
 # El motor de inferencia del sistema experto es Prolog: con el bridge conectado,
@@ -56,10 +66,10 @@ CATEGORY_ICONS = {
 # *recomendado*: parado en CPU se leia la explicacion de la motherboard.
 STEP_REASONS = {
     "cpu": "Define el socket, y con eso condiciona motherboard, cooler y consumo total.",
-    "motherboard": "Tiene que compartir socket con el CPU. Ademas determina el tipo de RAM y las interfaces de disco.",
-    "ram": "El tipo DDR y la capacidad maxima los impone la motherboard.",
-    "gpu": "Define el rendimiento grafico, y su consumo y largo condicionan fuente y gabinete.",
-    "storage": "Se valida contra las interfaces (NVMe / SATA) que expone la motherboard.",
+    "motherboard": "Tiene que compartir socket con el CPU. Además determina el tipo de RAM y las interfaces de disco.",
+    "ram": "El tipo DDR y la capacidad máxima los impone la motherboard.",
+    "gpu": "Define el rendimiento gráfico, y su consumo y largo condicionan fuente y gabinete.",
+    "storage": "Se válida contra las interfaces (NVMe / SATA) que expone la motherboard.",
     "psu": "La potencia depende del consumo de CPU y GPU; el conector, del modelo de GPU.",
     "case": "Tiene que aceptar el formato de la motherboard, el largo de la GPU y la altura del cooler.",
     "cooler": "Debe soportar el socket y el TDP del CPU, y entrar en la altura del gabinete.",
@@ -67,7 +77,7 @@ STEP_REASONS = {
 
 
 def icon(category: str, size: int = 22) -> str:
-    """Icono de categoria como SVG inline, heredando el color del contenedor."""
+    """Icono de categoría como SVG inline, heredando el color del contenedor."""
     return (
         f'<svg class="ico" viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" '
         f'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" '
@@ -112,8 +122,8 @@ APP_CSS = """
 }
 
 /* ------------------------------------------- puente con el tema de gradio --- */
-/* Gradio expone su paleta como custom properties. Reasignarlas es mucho mas
-   limpio que perseguir cada componente con !important, y ademas hace que sus
+/* Gradio expone su paleta como custom properties. Reasignarlas es mucho más
+   limpio que perseguir cada componente con !important, y además hace que sus
    widgets nativos sigan el modo claro/oscuro de arriba sin nada extra. */
 .gradio-container {
   --body-background-fill: transparent;
@@ -150,7 +160,7 @@ APP_CSS = """
   --color-accent-soft: var(--accent-soft);
 
   /* La etiqueta de cada componente venia como pildora azul solida. Gradio usa
-     dos familias distintas segun el componente: label (dataframe, chatbot) y
+     dos familias distintas según el componente: label (dataframe) y
      title (textbox, dropdown, radio). Hay que bajar las dos. */
   --block-label-background-fill: transparent;
   --block-label-text-color: var(--muted);
@@ -659,8 +669,8 @@ button.danger-action:hover { background: var(--bad-soft) !important; }
 
 /* ------------------------------------------------- correcciones gradio 6 --- */
 
-/* No hay variable de tema para esto, asi que va por selector. Cubre las tres
-   formas en que Gradio anida la etiqueta segun el componente. */
+/* No hay variable de tema para esto, así que va por selector. Cubre las tres
+   formas en que Gradio anida la etiqueta según el componente. */
 .gradio-container .block > span,
 .gradio-container .block > label > span,
 .gradio-container .block > div > span,
@@ -733,9 +743,9 @@ def clamp_step(step_index: int | float | None) -> int:
 
 
 def choice_label(category: str, item: dict[str, Any]) -> str:
-    """Texto de cada opcion del selector.
+    """Texto de cada opción del selector.
 
-    gr.Radio solo acepta texto plano, asi que la jerarquia se da con separadores
+    gr.Radio solo acepta texto plano, así que la jerarquia se da con separadores
     y no con formato. `id_from_choice` compara contra esta misma cadena.
     """
     if category == "cpu":
@@ -774,21 +784,23 @@ def progress_percent(selection: dict[str, str | None]) -> int:
     return round((len(CATEGORIES) - len(engine.missing_categories(selection))) / len(CATEGORIES) * 100)
 
 
-def budget_state(selection: dict[str, str | None], max_budget: int) -> tuple[str, str]:
+def budget_state(selection: dict[str, str | None], max_budget: int, min_budget: int = 0) -> tuple[str, str]:
+    if budget_range_error(min_budget, max_budget):
+        return "bad", "Rango inválido"
     total = engine.total_cost(selection)
     if max_budget <= 0:
-        return "warn", "Sin limite"
+        return "warn", "Sin límite"
     if total > max_budget:
         return "bad", "Excedido"
     if total >= max_budget * 0.9:
-        return "warn", "Al limite"
+        return "warn", "Al límite"
     return "good", "En rango"
 
 
 def progress_html(selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int) -> str:
     total = engine.total_cost(selection)
     percent = progress_percent(selection)
-    state, budget_label = budget_state(selection, max_budget)
+    state, budget_label = budget_state(selection, max_budget, min_budget)
 
     # Una sola pasada de compatibilidad para todo el encabezado: con Prolog
     # conectado, recalcularla por cada paso serian decenas de consultas por render.
@@ -840,8 +852,8 @@ def progress_html(selection: dict[str, str | None], step_index: int, use_case: s
         <div class="hero-top">
           <div>
             <h1>Constructor inteligente de PC</h1>
-            <p>Elegi los componentes en el orden que quieras. El sistema experto filtra por
-            compatibilidad, evalua si sirven para <b>{use_case}</b> y controla el presupuesto.</p>
+            <p>Elegí los componentes en el orden que quieras. El sistema experto filtra por
+            compatibilidad, evalúa si sirven para <b>{profile_label(use_case)}</b> y controla el presupuesto.</p>
           </div>
         </div>
         <div class="metric-grid">{metric_html}</div>
@@ -868,7 +880,7 @@ def step_header_html(selection: dict[str, str | None], step_index: int) -> str:
     note = (
         "opciones compatibles con lo que ya elegiste."
         if options_count
-        else "opciones: ningun componente de esta categoria es compatible con la seleccion actual."
+        else "opciones: ningún componente de esta categoría es compatible con la selección actual."
     )
     return f"""
     <div class="panel">
@@ -883,6 +895,7 @@ def step_header_html(selection: dict[str, str | None], step_index: int) -> str:
       <div class="option-note{empty}">
         <span class="count-chip">{options_count}</span> {note}
       </div>
+      {context_actions_html(engine, selection, category)}
     </div>
     """
 
@@ -893,8 +906,8 @@ def component_detail_html(selection: dict[str, str | None], step_index: int) -> 
     if not item:
         return f"""
         <div class="component-card placeholder">
-          <h3>Sin seleccion en este paso</h3>
-          <p>Elegi una de las opciones de arriba para ver sus atributos, cuanto suma al
+          <h3>Sin selección en este paso</h3>
+          <p>Elegí una de las opciones de arriba para ver sus atributos, cuánto suma al
           presupuesto y que reglas de compatibilidad quedan involucradas.</p>
         </div>
         """
@@ -918,17 +931,17 @@ def component_detail_html(selection: dict[str, str | None], step_index: int) -> 
 
 def specs_for(category: str, item: dict[str, Any]) -> list[tuple[str, Any]]:
     if category == "cpu":
-        return [("Socket", item["socket"]), ("Nucleos / hilos", f"{item['cores']} / {item['threads']}"), ("TDP", f"{item['tdp']} W"), ("Score", item["score"])]
+        return [("Socket", item["socket"]), ("Núcleos / hilos", f"{item['cores']} / {item['threads']}"), ("TDP", f"{item['tdp']} W"), ("Score", item["score"])]
     if category == "motherboard":
         return [("Socket", item["socket"]), ("RAM", item["ram_type"]), ("Formato", item["form_factor"]), ("M.2", item["m2_slots"])]
     if category == "ram":
-        return [("Tipo", item["ram_type"]), ("Capacidad", f"{item['capacity_gb']} GB"), ("Velocidad", f"{item['speed_mhz']} MHz"), ("Modulos", item["modules"])]
+        return [("Tipo", item["ram_type"]), ("Capacidad", f"{item['capacity_gb']} GB"), ("Velocidad", f"{item['speed_mhz']} MHz"), ("Módulos", item["modules"])]
     if category == "gpu":
         return [("VRAM", f"{item['vram_gb']} GB"), ("TDP", f"{item['tdp']} W"), ("Largo", f"{item['length_mm']} mm"), ("Score", item["score"])]
     if category == "storage":
         return [("Tipo", item["storage_type"]), ("Interfaz", item["interface"]), ("Capacidad", f"{item['capacity_gb']} GB"), ("Score", item["speed_score"])]
     if category == "psu":
-        return [("Potencia", f"{item['wattage']} W"), ("Certificacion", item["certification"]), ("Formato", item["form_factor"]), ("Conectores", ", ".join(item["gpu_connectors"]))]
+        return [("Potencia", f"{item['wattage']} W"), ("Certificación", item["certification"]), ("Formato", item["form_factor"]), ("Conectores", ", ".join(item["gpu_connectors"]))]
     if category == "case":
         return [("Motherboards", ", ".join(item["supported_motherboards"])), ("GPU max", f"{item['max_gpu_length_mm']} mm"), ("Cooler max", f"{item['max_cooler_height_mm']} mm"), ("PSU", ", ".join(item["psu_form_factors"]))]
     return [("Sockets", ", ".join(item["supported_sockets"])), ("TDP max", f"{item['max_tdp']} W"), ("Altura", f"{item['height_mm']} mm"), ("Marca", item["brand"])]
@@ -951,7 +964,7 @@ def build_html(selection: dict[str, str | None], use_case: str, min_budget: int,
             """
         )
     missing = len(engine.missing_categories(selection))
-    faltan = "Configuracion completa" if not missing else f"Faltan {missing} de {len(CATEGORIES)}"
+    faltan = "Configuración completa" if not missing else f"Faltan {missing} de {len(CATEGORIES)}"
     return f"""
     <div class="panel">
       <h3>Build actual</h3>
@@ -966,7 +979,7 @@ def build_html(selection: dict[str, str | None], use_case: str, min_budget: int,
 
 def expert_html(selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int) -> str:
     """Los tres niveles del sistema experto, separados y en orden:
-    compatibilidad (puede funcionar), adecuacion (sirve para el uso) y
+    compatibilidad (puede funcionar), adecuación (sirve para el uso) y
     presupuesto (es una buena eleccion)."""
     checks = engine.compatibility_checks(selection)
     adequacy = engine.adequacy(selection, use_case)
@@ -985,19 +998,19 @@ def expert_html(selection: dict[str, str | None], use_case: str, min_budget: int
             )
         return "".join(out)
 
-    budget_state_class, _ = budget_state(selection, max_budget)
+    budget_state_class, _ = budget_state(selection, max_budget, min_budget)
     budget_kind = {"good": "ok", "warn": "warn", "bad": "bad"}[budget_state_class]
 
     return f"""
     <div class="panel">
-      <h3>Diagnostico experto
+      <h3>Diagnóstico experto
         <span class="engine-badge {"" if engine.prolog_available else "fallback"}">motor: {engine.reasoner}</span>
       </h3>
       {f'<p class="guided-notice bad">{html.escape(bridge.error)}</p>' if bridge.error else ''}
       <h4>1 · Compatibilidad</h4>
-      <div class="checks">{render(checks, "Elegi al menos dos componentes relacionados para validar compatibilidad.", "bad")}</div>
-      <h4>2 · Adecuacion a {use_case}</h4>
-      <div class="checks">{render(adequacy, "Elegi componentes para evaluar si sirven para el uso seleccionado.", "warn")}</div>
+      <div class="checks">{render(checks, "Elegí al menos dos componentes relacionados para validar compatibilidad.", "bad")}</div>
+      <h4>2 · Adecuación a {profile_label(use_case)}</h4>
+      <div class="checks">{render(adequacy, "Elegí componentes para evaluar si sirven para el uso seleccionado.", "warn")}</div>
       <h4>3 · Presupuesto</h4>
       <div class="checks">
         <div class="check {budget_kind}">{status_icon(budget_kind)}<div>{engine.budget_status(selection, min_budget, max_budget)}</div></div>
@@ -1016,15 +1029,15 @@ def current_choice_update(selection: dict[str, str | None], step_index: int) -> 
     return gr.update(label=f"Opciones compatibles de {CATEGORY_LABELS[category]}", choices=choices, value=value)
 
 
-def guided_updates(selection, step, use_case, budget):
-    heading, choices, value, summary = guided_content(engine, selection, step, budget, use_case)
+def guided_updates(selection, step, use_case, budget, budget_valid=True):
+    heading, cards, summary = guided_content(engine, selection, step, budget, use_case)
     if bridge.error:
         summary += '<div class="guided-notice">Motor de respaldo Python activo. Revisá el estado en la pestaña Prolog.</div>'
-    return [heading, gr.update(choices=choices, value=value), summary,
+    return [heading, cards, summary,
             scene_state(engine, selection, CATEGORIES[step]),
             gr.update(interactive=step > 0),
             gr.update(value="Revisar mi PC ✓" if step == len(CATEGORIES)-1 else "Continuar →",
-                      interactive=bool(selection.get(CATEGORIES[step])))]
+                      interactive=bool(selection.get(CATEGORIES[step])) and (step<len(CATEGORIES)-1 or budget_valid))]
 
 
 def select_direct_component(category, value, selection, step, use_case, low, high):
@@ -1037,24 +1050,55 @@ def select_guided_component(value, selection, step, use_case, low, high):
     return select_direct_component(CATEGORIES[clamp_step(step)], value, selection, step, use_case, low, high)
 
 
+def select_guided_card(selection, step, use_case, low, high, evt: gr.EventData):
+    category = evt._data.get('category')
+    value = evt._data.get('component_id')
+    if category != CATEGORIES[clamp_step(step)]:
+        return render_state(selection, step, use_case, low, high)
+    valid = {item['id'] for item in engine.compatible_options(category, selection or {})}
+    if value not in valid:
+        gr.Warning('La opción ya no es compatible con la selección actual.')
+        return render_state(selection, step, use_case, low, high)
+    return select_direct_component(category, value, selection, step, use_case, low, high)
+
+
+def pick_profile(selection, step, use_case, low, high, evt: gr.EventData):
+    profile = evt._data.get('profile')
+    if profile not in PROFILES:
+        profile = use_case
+    return [profile, profile_picker_html(profile), *render_state(selection, step, profile, low, high)]
+
+
+def apply_budget_saving(selection, step, use_case, low, high, evt: gr.EventData):
+    data = evt._data
+    category, value = data.get('category'), data.get('component_id')
+    old = engine.by_id(category, (selection or {}).get(category)) if category in CATEGORIES else None
+    item = engine.by_id(category, value) if category in CATEGORIES else None
+    candidate = {**(selection or {}), category:value}
+    if not old or not item or old['id'] != data.get('old_id') or item['price'] >= old['price'] or not engine.is_compatible(candidate):
+        gr.Warning('La sugerencia cambió; revisá las opciones actualizadas.')
+        return render_state(selection, step, use_case, low, high)
+    return render_state(candidate, CATEGORIES.index(category), use_case, low, high)
+
+
 def advance_guided(selection, step, use_case, low, high):
     selection = selection or blank_selection()
     if not selection.get(CATEGORIES[clamp_step(step)]):
         gr.Warning("Elegí un componente para continuar.")
         return render_state(selection, step, use_case, low, high)
     if step == len(CATEGORIES)-1:
+        error = budget_range_error(low, high)
+        if error:
+            gr.Warning(error)
+            return render_state(selection, step, use_case, low, high)
         missing = engine.missing_categories(selection)
         if missing:
             gr.Info("Todavía faltan piezas. Vamos a completar tu PC.")
             step = CATEGORIES.index(missing[0])
         else:
-            checks = engine.compatibility_checks(selection)
-            if any(not check.ok for check in checks):
-                gr.Warning("Hay incompatibilidades. Revisalas en el modo experto.")
-            elif high > 0 and engine.total_cost(selection) > high:
-                gr.Warning("Tu PC es compatible, pero supera el presupuesto.")
-            else:
-                gr.Info("¡Tu PC está armada! Podés revisar el detalle en el modo experto.")
+            result = render_state(selection, step, use_case, low, high)
+            result[-1], _ = create_build_report(engine, selection, use_case, int(low or 0), int(high or 0), REPORT_DIR)
+            return result
         return render_state(selection, step, use_case, low, high)
     return move_step(1, selection, step, use_case, low, high)
 
@@ -1062,17 +1106,30 @@ def advance_guided(selection, step, use_case, low, high):
 def render_state(selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
     step_index = clamp_step(step_index)
     selection = selection or blank_selection()
+    budget_error = budget_range_error(min_budget, max_budget)
+    feedback = budget_feedback_html(min_budget, max_budget)
+    def amount(value):
+        try:
+            return int(value or 0)
+        except (TypeError, ValueError, OverflowError):
+            return 0
+    low, high = amount(min_budget), amount(max_budget)
     return [
         selection,
         step_index,
-        progress_html(selection, step_index, use_case, int(min_budget or 0), int(max_budget or 0)),
+        progress_html(selection, step_index, use_case, low, high),
         step_header_html(selection, step_index),
         current_choice_update(selection, step_index),
         component_detail_html(selection, step_index),
-        build_html(selection, use_case, int(min_budget or 0), int(max_budget or 0)),
-        expert_html(selection, use_case, int(min_budget or 0), int(max_budget or 0)),
-        *guided_updates(selection, step_index, use_case, int(max_budget or 0)),
+        build_html(selection, use_case, low, high),
+        expert_html(selection, use_case, low, high),
+        *guided_updates(selection, step_index, use_case, high, not budget_error),
         *[gr.update(choices=[(choice_label(cat, item), item["id"]) for item in engine.components[cat]], value=selection.get(cat)) for cat in CATEGORIES],
+        build_tools_html(selection),
+        feedback,
+        gr.update(interactive=not budget_error),
+        gr.update(interactive=not budget_error),
+        "", # Invalidate a previously generated summary when the selection changes.
     ]
 
 
@@ -1093,33 +1150,51 @@ def recommended_step(selection: dict[str, str | None], step_index: int, use_case
     step_name, _ = engine.next_step(selection)
     reverse = {value: key for key, value in CATEGORY_LABELS.items()}
     category = reverse.get(step_name, "cpu")
-    if step_name == "Validacion":
+    if step_name == "Validación":
         return render_state(selection, len(CATEGORIES) - 1, use_case, min_budget, max_budget)
     return render_state(selection, CATEGORIES.index(category), use_case, min_budget, max_budget)
 
 
-def recommend_build(use_case: str, max_budget: int):
-    selection, message = engine.recommend_build(use_case, int(max_budget or 0))
-    if not selection:
+def recommend_build(selection, step_index, use_case, min_budget, max_budget):
+    error = budget_range_error(min_budget, max_budget)
+    if error:
+        gr.Warning(error)
+        return render_state(selection, step_index, use_case, min_budget, max_budget)
+    recommended, message = engine.recommend_build(use_case, int(max_budget or 0))
+    if not recommended:
         gr.Warning(message)
-        selection = blank_selection()
-    return render_state(selection, len(CATEGORIES) - 1, use_case, 0, max_budget)
+        return render_state(selection or blank_selection(), step_index, use_case, min_budget, max_budget)
+    return render_state(recommended, len(CATEGORIES) - 1, use_case, min_budget, max_budget)
 
 
 def reset_config(use_case: str, min_budget: int, max_budget: int):
     return render_state(blank_selection(), 0, use_case, min_budget, max_budget)
 
 
+def navigate_build_stage(selection, step, use_case, low, high, evt: gr.EventData):
+    category = evt._data.get('category')
+    if category in CATEGORIES:
+        step = CATEGORIES.index(category)
+    return render_state(selection, step, use_case, low, high)
+
+
+def remove_current_component(selection, step, use_case, low, high, evt: gr.EventData):
+    step = clamp_step(step)
+    if evt._data.get('category') != CATEGORIES[step]:
+        return render_state(selection, step, use_case, low, high)
+    updated = edit_build_selection(selection, 'remove', CATEGORIES[step])
+    return render_state(updated, step, use_case, low, high)
+
+
+def confirm_build_edit(selection, step, use_case, low, high, evt: gr.EventData):
+    action = evt._data.get('action')
+    if action not in ('platform', 'reset'):
+        return render_state(selection, step, use_case, low, high)
+    return render_state(edit_build_selection(selection, action), 0, use_case, low, high)
+
+
 def refresh_config(selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
     return render_state(selection or blank_selection(), step_index, use_case, min_budget, max_budget)
-
-
-def chat(message: str, history: list[dict[str, str]], selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int):
-    reply = engine.assistant_reply(message, selection or blank_selection(), use_case, int(min_budget or 0), int(max_budget or 0))
-    history = history or []
-    history.append({"role": "user", "content": message})
-    history.append({"role": "assistant", "content": reply})
-    return history, ""
 
 
 def label_to_category(label: str) -> str:
@@ -1154,7 +1229,7 @@ def id_from_picker(choice: str | None) -> str | None:
 
 
 def field_updates(category: str, item: dict[str, Any] | None) -> list[Any]:
-    """Reconfigura los cuadros del formulario para la categoria dada."""
+    """Reconfigura los cuadros del formulario para la categoría dada."""
     schema = COMPONENT_SCHEMA[category]
     updates = []
     for index in range(MAX_FIELDS):
@@ -1168,7 +1243,7 @@ def field_updates(category: str, item: dict[str, Any] | None) -> list[Any]:
             if kind == "lista":
                 value = ", ".join(raw) if isinstance(raw, list) else str(raw)
             elif kind == "booleano":
-                value = "si" if raw else "no"
+                value = "sí" if raw else "no"
             else:
                 value = str(raw)
         updates.append(gr.update(
@@ -1196,7 +1271,7 @@ def editor_hint(category: str) -> str:
     return editor_feedback(
         "info",
         f"{CATEGORY_LABELS[category]}: {total} componentes cargados. "
-        "Elegi uno para editarlo, o <b>Componente nuevo</b> para agregar.",
+        "Elegí uno para editarlo, o <b>Componente nuevo</b> para agregar.",
     )
 
 
@@ -1214,7 +1289,7 @@ def on_pick(category_label: str, choice: str | None):
     category = label_to_category(category_label)
     item = engine.by_id(category, id_from_picker(choice))
     if item is None:
-        message = editor_feedback("info", f"Nuevo {CATEGORY_LABELS[category]}: completa todos los campos.")
+        message = editor_feedback("info", f"Nuevo {CATEGORY_LABELS[category]}: completá todos los campos.")
     else:
         message = editor_feedback("info", f"Editando <b>{item['model']}</b>. El ID no se puede cambiar.")
     return [message, *field_updates(category, item)]
@@ -1230,7 +1305,7 @@ def save_component(category_label: str, choice: str | None, *values):
     if errors:
         detalle = "<br>".join(f"· {error}" for error in errors)
         return [
-            editor_feedback("bad", f"<b>No se guardo.</b><br>{detalle}"),
+            editor_feedback("bad", f"<b>No se guardó.</b><br>{detalle}"),
             gr.update(),
             category_table(category_label),
         ]
@@ -1239,7 +1314,7 @@ def save_component(category_label: str, choice: str | None, *values):
     creando = id_from_picker(choice) is None
     if creando and existing is not None:
         return [
-            editor_feedback("bad", f"<b>No se guardo.</b> Ya existe un componente con el id '{component['id']}'."),
+            editor_feedback("bad", f"<b>No se guardó.</b> Ya existe un componente con el id '{component['id']}'."),
             gr.update(),
             category_table(category_label),
         ]
@@ -1259,7 +1334,7 @@ def remove_component(category_label: str, choice: str | None):
     component_id = id_from_picker(choice)
     if component_id is None:
         return [
-            editor_feedback("warn", "Elegi un componente de la lista para eliminarlo."),
+            editor_feedback("warn", "Elegí un componente de la lista para eliminarlo."),
             gr.update(),
             category_table(category_label),
             *field_updates(category, None),
@@ -1275,7 +1350,7 @@ def remove_component(category_label: str, choice: str | None):
 
 
 def refresh_after_edit(selection: dict[str, str | None], step_index: int, use_case: str, min_budget: int, max_budget: int):
-    """Tras tocar el catalogo hay que revalidar la configuracion actual: puede
+    """Tras tocar el catálogo hay que revalidar la configuración actual: puede
     haber quedado apuntando a un componente que ya no existe."""
     selection = dict(selection or blank_selection())
     for category in CATEGORIES:
@@ -1294,11 +1369,11 @@ def prolog_status_html() -> str:
           <div class="checks">
             <div class="check ok" style="--i:0">{status_icon("ok")}<div>
               <b>SWI-Prolog respondiendo.</b> Las reglas de compatibilidad las resuelve
-              <code>prolog/knowledge_base.pl</code>, no el codigo Python.</div></div>
+              <code>prolog/knowledge_base.pl</code>, no el código Python.</div></div>
             <div class="check" style="--i:1">{status_icon("info")}<div>
               Los hechos se generan desde <code>data/components.json</code> hacia
               <code>prolog/generated_facts.pl</code> al arrancar la app y cada vez que
-              editas la base de componentes.</div></div>
+              editás la base de componentes.</div></div>
           </div>
         </div>
         """
@@ -1322,18 +1397,18 @@ def run_prolog_query(goal: str) -> str:
     """Ejecuta una consulta cruda contra el motor y muestra las sustituciones."""
     goal = (goal or "").strip().rstrip(".")
     if not goal:
-        return "Escribi una consulta, por ejemplo: compatible_cpu_mb('ryzen_7_7700', MB)"
+        return "Escribí una consulta, por ejemplo: compatible_cpu_mb('ryzen_7_7700', MB)"
     if not engine.prolog_available:
-        return f"Prolog no esta disponible en este entorno.\n{bridge.error}"
+        return f"Prolog no está disponible en este entorno.\n{bridge.error}"
     try:
         answers = bridge.query(goal)
     except Exception as exc:
         return f"La consulta fallo:\n{exc}"
     if not answers:
-        return "false.\n\nProlog no encontro ninguna solucion."
+        return "false.\n\nProlog no encontró ninguna solución."
     if answers == [{}]:
         return "true.\n\nLa meta se cumple, sin variables que instanciar."
-    lines = [f"{len(answers)} solucion(es):", ""]
+    lines = [f"{len(answers)} solución(es):", ""]
     for answer in answers:
         lines.append("  " + ",  ".join(f"{name} = {value}" for name, value in answer.items()))
     if len(answers) == 100:
@@ -1347,7 +1422,7 @@ def prolog_rules_text() -> str:
 
 def prolog_facts_text() -> str:
     path = ROOT / "prolog" / "generated_facts.pl"
-    return path.read_text(encoding="utf-8") if path.exists() else "Todavia no se generaron hechos."
+    return path.read_text(encoding="utf-8") if path.exists() else "Todavía no se generaron hechos."
 
 
 def reconnect_prolog():
@@ -1384,11 +1459,9 @@ def section(tag: str, title: str, body: str) -> str:
     """
 
 
-def turing_demo(cpu_socket: str, mb_socket: str) -> str:
-    machine = SocketTuringMachine()
-    accepted, trace = machine.run(f"{cpu_socket}#{mb_socket}")
-    result = "ACEPTA" if accepted else "RECHAZA"
-    return result + "\n\n" + "\n".join(trace)
+def turing_demo(cpu_socket: str, mb_socket: str):
+    trace, data = simulation_data(cpu_socket, mb_socket)
+    return trace, turing_data_html(data)
 
 
 def automaton_demo(events: str) -> str:
@@ -1400,48 +1473,53 @@ def automaton_demo(events: str) -> str:
 
 def complexity_demo(max_per_category: int, budget: int, use_case: str):
     rows = run_complexity_experiment(engine, use_case, int(budget), int(max_per_category))
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).rename(columns={"por_categoria":"Por categoría", "validas":"Válidas"})
 
 
 with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     selection_state = gr.State(blank_selection())
     step_state = gr.State(0)
 
+    use_case = gr.State("Gaming")
     with gr.Row(elem_id="settings_bar"):
-        use_case = gr.Dropdown(list(USE_PROFILES.keys()), value="Gaming", label="Uso principal", scale=2)
-        min_budget = gr.Number(value=900, precision=0, label="Presupuesto minimo")
-        max_budget = gr.Number(value=1500, precision=0, label="Presupuesto maximo")
+        profile_picker = gr.HTML(profile_picker_html("Gaming"), elem_id="profile_picker", js_on_load=PROFILE_JS)
+        with gr.Column(scale=1, min_width=300, elem_id="budget_panel"):
+            with gr.Row(elem_id="budget_fields"):
+                min_budget = gr.Number(value=900, minimum=0, precision=0, label="$ Mínimo (USD)")
+                max_budget = gr.Number(value=1500, minimum=0, precision=0, label="$ Máximo (USD)")
+            budget_feedback = gr.HTML(budget_feedback_html(900, 1500), elem_id="budget_feedback", js_on_load=BUDGET_JS)
 
     with gr.Tab("Configurador"):
-        gr.HTML('<div class="studio-intro"><div><h1>Armá algo tuyo.</h1><p>Una PC para lo que te gusta hacer. Pieza a pieza.</p></div><span class="studio-mark">PC / BUILD STUDIO</span></div>')
-        mode_picker = gr.Radio(["Básico · guiado 3D", "Experto · todos los datos"], value="Básico · guiado 3D", show_label=False, elem_id="mode_picker")
+        with gr.Row(elem_id="builder_heading"):
+            gr.HTML('<div class="studio-intro"><div><h1>Configurador de PC</h1><p>Selección de componentes, compatibilidad y presupuesto.</p></div></div>', scale=1)
+            mode_picker = gr.Radio(["Básico · guiado 3D", "Experto · todos los datos"], value="Básico · guiado 3D", show_label=False, elem_id="mode_picker", scale=0, min_width=390)
         # Cambiar visible en una Column desmonta su iframe en Gradio.
         # Usar CSS mantiene la cámara, recursos GPU y animaciones existentes.
-        scene_data = gr.HTML(elem_id="scene_state")
+        scene_data = gr.HTML(elem_id="scene_state", js_on_load=SCENE_EVENTS_JS)
         with gr.Column(elem_id="guided_mode") as guided_mode:
             with gr.Row(elem_id="guided_layout"):
                 with gr.Column(scale=7, min_width=320):
                     gr.HTML(studio_html(ROOT), padding=False)
-                    gr.HTML('<div class="guided-footer"><span>Explorá el interior de tu próxima PC.</span><span>Arrastrá para girar · zoom con la rueda</span></div>')
                 with gr.Column(scale=4, min_width=300, elem_id="guided_controls"):
-                    guided_header = gr.HTML()
-                    guided_choices = gr.Radio(choices=[], label="Elegí un componente", show_label=False, elem_id="guided_choices")
-                    guided_status = gr.HTML()
+                    guided_header = gr.HTML(elem_id="guided_header", js_on_load=HEADER_JS)
+                    guided_choices = gr.HTML(elem_id="guided_choices", js_on_load=CARDS_JS)
+                    guided_status = gr.HTML(js_on_load=SAVINGS_JS)
                     with gr.Row():
                         guided_prev = gr.Button("Volver", elem_id="guided_prev", scale=1)
                         guided_next = gr.Button("Continuar →", elem_id="guided_next", scale=2)
-                    guided_auto = gr.Button("Elegí por mí según mi presupuesto", elem_id="guided_auto")
+                    guided_auto = gr.Button("Generar armado automático…", elem_id="guided_auto")
+                    guided_tools = gr.HTML(js_on_load=BUILD_TOOLS_JS, elem_id="guided_build_tools")
         with gr.Column(elem_id="expert_mode") as expert_mode:
             with gr.Accordion("Selección directa · todos los componentes", open=True):
                 direct_selectors = []
                 for row in range(2):
                     with gr.Row():
                         for cat in CATEGORIES[row*4:row*4+4]:
-                            direct_selectors.append(gr.Dropdown(label=CATEGORY_LABELS[cat], choices=[], value=None, interactive=True))
+                            direct_selectors.append(gr.Dropdown(label=CATEGORY_LABELS[cat], choices=[], value=None, interactive=True, elem_classes=["expert-selector"], filterable=True))
             progress = gr.HTML()
             with gr.Row(elem_classes=["workspace"]):
                 with gr.Column(scale=7):
-                    step_header = gr.HTML()
+                    step_header = gr.HTML(elem_id="expert_step_header", js_on_load=HEADER_JS)
                     component_choice = gr.Radio(label="Opciones compatibles", choices=[], elem_id="component_choice")
                     selected_detail = gr.HTML()
                     # Dos filas: primero navegar entre pasos, despues las acciones
@@ -1451,42 +1529,23 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
                         next_button = gr.Button("Siguiente ›", elem_classes=["primary-action"])
                     with gr.Row(elem_classes=["nav-row"]):
                         recommended_button = gr.Button("Ir al paso recomendado", elem_classes=["ghost-action"])
-                        recommend_button = gr.Button("Armar automaticamente", elem_classes=["ghost-action"])
-                        reset_button = gr.Button("Limpiar todo", elem_classes=["danger-action"])
+                        recommend_button = gr.Button("Armar automáticamente", elem_classes=["ghost-action"])
+                        reset_button = gr.Button("Reiniciar armado…", elem_classes=["danger-action"], elem_id="expert_reset_build")
                 with gr.Column(scale=4):
                     build_panel = gr.HTML()
                     expert_panel = gr.HTML()
 
-    with gr.Tab("Asistente"):
-        gr.HTML(tab_intro(
-            "Asistente",
-            "Un bot de intenciones, sin modelo de lenguaje: reconoce de que le estas hablando "
-            "por palabras clave y responde consultando el estado de la configuracion. "
-            "Entiende preguntas sobre componentes faltantes, proximo paso, presupuesto, "
-            "compatibilidad y adecuacion al uso.",
-        ))
-        chatbot = gr.Chatbot(label="Conversacion", height=380)
-        assistant_input = gr.Textbox(
-            label="Tu pregunta",
-            placeholder="Ej: que me falta? · la configuracion es valida? · estoy excediendo el presupuesto?",
-        )
-        with gr.Row(elem_classes=["example-row"]):
-            ex_missing = gr.Button("Que componentes me faltan?")
-            ex_next = gr.Button("Que elijo ahora?")
-            ex_budget = gr.Button("Estoy excediendo el presupuesto?")
-            ex_valid = gr.Button("La configuracion es valida?")
-
     with gr.Tab("Base de componentes"):
         gr.HTML(tab_intro(
             "Base de componentes",
-            "El catalogo que alimenta todo el sistema. Cada categoria tiene sus propios campos "
-            "y <b>todos son obligatorios</b>: un componente incompleto rompe la validacion de "
-            "compatibilidad y la exportacion a Prolog, asi que el formulario no deja guardar "
+            "El catálogo que alimenta todo el sistema. Cada categoría tiene sus propios campos "
+            "y <b>todos son obligatorios</b>: un componente incompleto rompe la validación de "
+            "compatibilidad y la exportación a Prolog, así que el formulario no deja guardar "
             "hasta que este completo. Lo que guardes se escribe en <code>data/components.json</code> "
             "y se regenera como hechos Prolog al instante, sin reiniciar la app.",
         ))
         with gr.Row():
-            editor_category = gr.Dropdown(list(CATEGORY_LABELS.values()), value="CPU", label="Categoria")
+            editor_category = gr.Dropdown(list(CATEGORY_LABELS.values()), value="CPU", label="Categoría")
             component_picker = gr.Dropdown(component_choices("cpu"), value=NEW_COMPONENT, label="Componente a editar")
         editor_status = gr.HTML(editor_hint("cpu"))
 
@@ -1504,22 +1563,22 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
             revert_button = gr.Button("Descartar cambios", elem_classes=["ghost-action"])
 
         components_table = gr.Dataframe(
-            value=category_table("CPU"), label="Catalogo actual", interactive=False, wrap=True,
+            value=category_table("CPU"), label="Catálogo actual", interactive=False, wrap=True,
         )
 
     with gr.Tab("Prolog"):
         gr.HTML(tab_intro(
             "Motor Prolog en vivo",
-            "Aca se ve el sistema experto razonando. Lo que esta entre comillas es un dato "
-            "concreto; lo que empieza con mayuscula es una <b>variable</b>, y ahi esta la gracia: "
-            "la misma regla contesta preguntas distintas segun donde pongas la variable.",
+            "Acá se ve el sistema experto razonando. Lo que está entre comillas es un dato "
+            "concreto; lo que empieza con mayúscula es una <b>variable</b>, y ahí está la gracia: "
+            "la misma regla contesta preguntas distintas según donde pongas la variable.",
             [
                 ("compatible_cpu_mb('ryzen_7_7700', MB)", "Que motherboards le sirven a ese CPU"),
                 ("compatible_cpu_mb(CPU, 'msi_b650')", "Que CPUs entran en esa motherboard"),
                 ("compatible_mb_ram('msi_b650', RAM)", "Que memorias acepta"),
                 ("potencia_requerida('i9_13900k', 'rtx_4090', W)", "Cuantos watts hacen falta"),
                 ("compatible_cpu_cooler('i9_13900k', C)", "Que coolers bancan ese CPU"),
-                ("configuracion_valida(CPU, 'msi_b650', R, G, S, P, C, K)", "Configuraciones completas y validas"),
+                ("configuracion_valida(CPU, 'msi_b650', R, G, S, P, C, K)", "Configuraciones completas y válidas"),
             ],
         ))
         prolog_status = gr.HTML(prolog_status_html())
@@ -1533,33 +1592,24 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
         with gr.Accordion("Hechos generados: prolog/generated_facts.pl", open=False):
             prolog_facts = gr.Code(value=prolog_facts_text(), label="generated_facts.pl")
 
-    with gr.Tab("Teoria funcional"):
-        gr.File(value=str(ROOT / "docs" / "informe_final.pdf"), label="Informe final · PDF con diagramas", interactive=False)
-        gr.HTML(tab_intro(
-            "Los temas de la materia, ejecutandose",
-            "Los tres modelos formales del trabajo, funcionando de verdad y no solo descritos: "
-            "un automata finito para el flujo del proceso, una Maquina de Turing que decide "
-            "compatibilidad, y la medicion experimental de por que buscar la mejor "
-            "configuración requiere explorar muchas combinaciones; el experimento no demuestra NP-completitud.",
-        ))
-
+    with gr.Tab("Teoría funcional"):
         gr.HTML(section(
-            "Automata finito",
-            "Estados del proceso de configuracion",
-            "Modela en que etapa esta el usuario. Es un lenguaje regular: alcanza con memoria "
-            "finita para saber si una secuencia de acciones es valida. Escribi los eventos "
-            "separados por coma y mira la traza de transiciones.",
+            "Autómata finito",
+            "Estados del proceso de configuración",
+            "Modela en qué etapa está el usuario. Es un lenguaje regular: alcanza con memoria "
+            "finita para saber si una secuencia de acciones es válida. Escribí los eventos "
+            "separados por coma y mirá la traza de transiciones.",
         ))
         with gr.Row():
             automaton_events = gr.Textbox(
                 value="elegir_uso, definir_presupuesto, seleccionar_componente, completar, validar_ok",
                 label="Eventos, separados por coma", scale=4,
             )
-            automaton_button = gr.Button("Simular automata", elem_classes=["primary-action"], scale=1)
-        automaton_output = gr.Textbox(label="Traza del automata", lines=8)
+            automaton_button = gr.Button("Simular autómata", elem_classes=["primary-action"], scale=1)
+        automaton_output = gr.Textbox(label="Traza del autómata", lines=8)
 
         gr.HTML(section(
-            "Maquina de Turing",
+            "Máquina de Turing",
             "Compatibilidad de socket como el lenguaje L = {w#w}",
             "Modelo didáctico de igualdad de cadenas: la cinta marca y compara símbolos en "
             "<code>w#w</code>. Para el catálogo finito de sockets alcanzaría un autómata finito. "
@@ -1570,24 +1620,33 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
         with gr.Row():
             cpu_socket = gr.Textbox(value="AM5", label="Socket del CPU")
             mb_socket = gr.Textbox(value="AM5", label="Socket de la motherboard")
-            turing_button = gr.Button("Simular Maquina de Turing", elem_classes=["primary-action"])
-        turing_output = gr.Textbox(label="Traza de la cinta", lines=14)
+            turing_button = gr.Button("Simular Máquina de Turing", elem_classes=["primary-action"])
+        turing_state = gr.HTML(turing_data_html({
+            "outcome":"idle", "input":"AM5#AM5", "left":"AM5", "right":"AM5",
+            "frames":[], "initial_tape":[],
+        }), elem_id="turing_scene_state")
+        gr.HTML(turing_scene_html(ROOT), padding=False)
+        with gr.Accordion("Ver traza textual de la cinta", open=False):
+            turing_output = gr.Textbox(label="Traza de la cinta", lines=14)
 
         gr.HTML(section(
             "Complejidad y NP",
-            "Cuanto ahorra podar el espacio de busqueda",
+            "Cuánto ahorra podar el espacio de búsqueda",
             "El mismo problema resuelto de dos formas: enumerando todas las combinaciones, y "
             "descartando ramas apenas violan una regla. La columna <code>mismo_resultado</code> "
             "compara la cantidad de soluciones y el mejor objetivo con penalizaciones. O(n^8) con ocho categorías fijas. Con 5 componentes por "
-            "categoria la enumeracion completa ya tarda segundos; por encima se saltea sola.",
+            "categoría la enumeración completa ya tarda segundos; por encima se saltea sola.",
         ))
         with gr.Row():
-            experiment_size = gr.Slider(1, 5, value=4, step=1, label="Componentes por categoria")
+            experiment_size = gr.Slider(1, 5, value=4, step=1, label="Componentes por categoría")
             experiment_budget = gr.Number(value=1500, precision=0, label="Presupuesto")
             experiment_button = gr.Button("Medir complejidad", elem_classes=["primary-action"])
         experiment_table = gr.Dataframe(label="Resultados del experimento")
 
-    ui_outputs = [selection_state, step_state, progress, step_header, component_choice, selected_detail, build_panel, expert_panel, guided_header, guided_choices, guided_status, scene_data, guided_prev, guided_next, *direct_selectors]
+    auto_dialog = gr.HTML(AUTO_DIALOG, js_on_load=AUTO_JS)
+    edit_dialog = gr.HTML(EDIT_DIALOG, js_on_load=EDIT_JS)
+    review_dialog = gr.HTML(js_on_load=REVIEW_JS, elem_id="build_review")
+    ui_outputs = [selection_state, step_state, progress, step_header, component_choice, selected_detail, build_panel, expert_panel, guided_header, guided_choices, guided_status, scene_data, guided_prev, guided_next, *direct_selectors, guided_tools, budget_feedback, guided_auto, recommend_button, review_dialog]
     mode_picker.change(fn=None, inputs=mode_picker, js="""(mode) => {
         const basic = mode.startsWith('Básico');
         document.getElementById('guided_mode').style.setProperty('display', basic ? 'flex' : 'none', 'important');
@@ -1595,10 +1654,17 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
         return [];
     }""")
     guided_inputs = [selection_state, step_state, use_case, min_budget, max_budget]
-    guided_choices.input(select_guided_component, [guided_choices, *guided_inputs], ui_outputs)
+    guided_choices.choose(select_guided_card, guided_inputs, ui_outputs)
+    guided_header.navigate_stage(navigate_build_stage, guided_inputs, ui_outputs)
+    scene_data.navigate_category(navigate_build_stage, guided_inputs, ui_outputs).then(fn=None, js=SCENE_FOCUS_JS)
+    guided_header.remove_piece(remove_current_component, guided_inputs, ui_outputs)
+    step_header.remove_piece(remove_current_component, guided_inputs, ui_outputs)
+    guided_status.save_budget(apply_budget_saving, guided_inputs, ui_outputs)
+    profile_picker.profile(pick_profile, guided_inputs, [use_case, profile_picker, *ui_outputs])
     guided_prev.click(lambda *args: move_step(-1, *args), guided_inputs, ui_outputs)
     guided_next.click(advance_guided, guided_inputs, ui_outputs)
-    guided_auto.click(recommend_build, [use_case, max_budget], ui_outputs)
+    guided_auto.click(fn=None, js=OPEN_AUTO_JS)
+    auto_dialog.confirm_build(recommend_build, guided_inputs, ui_outputs)
     for category, selector in zip(CATEGORIES, direct_selectors):
         selector.input(lambda value, selection, step, use, low, high, cat=category: select_direct_component(cat, value, selection, step, use, low, high), [selector, *guided_inputs], ui_outputs)
     prolog_run.click(run_prolog_query, prolog_goal, prolog_output)
@@ -1609,20 +1675,11 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     prev_button.click(lambda selection, step, use, min_b, max_b: move_step(-1, selection, step, use, min_b, max_b), [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     next_button.click(lambda selection, step, use, min_b, max_b: move_step(1, selection, step, use, min_b, max_b), [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     recommended_button.click(recommended_step, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
-    recommend_button.click(recommend_build, [use_case, max_budget], ui_outputs)
-    reset_button.click(reset_config, [use_case, min_budget, max_budget], ui_outputs)
-    use_case.change(refresh_config, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
+    recommend_button.click(fn=None, js=OPEN_AUTO_JS)
+    reset_button.click(fn=None, js=open_edit_js('reset'))
+    edit_dialog.confirm_edit(confirm_build_edit, guided_inputs, ui_outputs)
     min_budget.change(refresh_config, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
     max_budget.change(refresh_config, [selection_state, step_state, use_case, min_budget, max_budget], ui_outputs)
-
-    assistant_input.submit(
-        chat,
-        [assistant_input, chatbot, selection_state, use_case, min_budget, max_budget],
-        [chatbot, assistant_input],
-    )
-    # El texto del boton de ejemplo se copia al cuadro de la pregunta.
-    for example_button in (ex_missing, ex_next, ex_budget, ex_valid):
-        example_button.click(lambda text: text, example_button, assistant_input)
 
     editor_outputs = [component_picker, components_table, editor_status, *field_boxes]
     picker_outputs = [editor_status, *field_boxes]
@@ -1650,7 +1707,9 @@ with gr.Blocks(title="Sistema Experto de PCs", fill_width=True) as demo:
     ).then(refresh_after_edit, edit_refresh, ui_outputs)
 
     automaton_button.click(automaton_demo, automaton_events, automaton_output)
-    turing_button.click(turing_demo, [cpu_socket, mb_socket], turing_output)
+    turing_button.click(turing_demo, [cpu_socket, mb_socket], [turing_output, turing_state])
+    cpu_socket.submit(turing_demo, [cpu_socket, mb_socket], [turing_output, turing_state])
+    mb_socket.submit(turing_demo, [cpu_socket, mb_socket], [turing_output, turing_state])
     experiment_button.click(complexity_demo, [experiment_size, experiment_budget, use_case], experiment_table)
     demo.load(reset_config, [use_case, min_budget, max_budget], ui_outputs)
     demo.load(on_category, editor_category, editor_outputs)
@@ -1661,7 +1720,7 @@ if __name__ == "__main__":
     # mostrar la demo sin que el otro instale nada, y para correr en Colab.
     share = os.environ.get("GRADIO_SHARE", "").lower() in {"1", "true", "si"}
     demo.launch(
-        css=APP_CSS + GUIDED_CSS + DARK_CSS,
+        css=APP_CSS + GUIDED_CSS + DARK_CSS + TURING_CSS + (ROOT / "web" / "building.css").read_text(encoding="utf8"),
         head=DARK_HEAD,
         js=DARK_INIT,
         server_port=int(os.environ.get("APP_PORT", "7860")),

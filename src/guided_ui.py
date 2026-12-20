@@ -6,18 +6,97 @@ import json
 from pathlib import Path
 from urllib.parse import quote
 
-from src.expert_engine import CATEGORIES, CATEGORY_LABELS, ExpertEngine
+from src.expert_engine import CATEGORIES, CATEGORY_LABELS, ExpertEngine, profile_label
+from src.building_ux import component_cards, savings_html, money, open_edit_js
 
 COPY = {
-    "cpu": ("El cerebro de tu PC.", "Define la velocidad para trabajar, jugar y crear.", "Procesador"),
-    "motherboard": ("Todo se conecta acá.", "Estas placas funcionan con tu procesador.", "Motherboard"),
-    "ram": ("Más espacio para tus ideas.", "Más memoria permite hacer más cosas al mismo tiempo.", "Memoria RAM"),
-    "gpu": ("Dale vida a cada píxel.", "Elegí la potencia gráfica para tus juegos y proyectos.", "Placa de video"),
-    "storage": ("Un lugar para todo.", "Un SSD abre tus programas más rápido; más capacidad guarda más archivos.", "Almacenamiento"),
-    "psu": ("Energía para tu equipo.", "La fuente tiene que alimentar todo lo que elegiste.", "Fuente"),
-    "case": ("Tu PC encuentra su lugar.", "Elegí un gabinete con espacio para tus componentes.", "Gabinete"),
-    "cooler": ("El toque final: mantenerla fresca.", "Una buena refrigeración ayuda a tu procesador a rendir.", "Refrigeración"),
+    "cpu": ("Selección de procesador", "El socket y el consumo condicionan la motherboard y la refrigeración.", "Procesador"),
+    "motherboard": ("Selección de motherboard", "Compará socket, tipo de RAM, formato e interfaces de almacenamiento.", "Motherboard"),
+    "ram": ("Selección de memoria RAM", "Elegí el tipo, la capacidad y la frecuencia compatibles con la motherboard.", "Memoria RAM"),
+    "gpu": ("Selección de placa de video", "Compará rendimiento gráfico, memoria de video, consumo y dimensiones.", "Placa de video"),
+    "storage": ("Selección de almacenamiento", "Compará capacidad, interfaz y tipo de unidad: NVMe, SSD SATA o HDD.", "Almacenamiento"),
+    "psu": ("Selección de fuente de alimentación", "Verificá potencia, conectores y formato para los componentes elegidos.", "Fuente"),
+    "case": ("Selección de gabinete", "Verificá formato de motherboard, longitud de GPU y espacio para refrigeración.", "Gabinete"),
+    "cooler": ("Selección de refrigeración", "Verificá compatibilidad de socket, capacidad térmica y dimensiones.", "Refrigeración"),
 }
+
+STAGE_LABELS = {**CATEGORY_LABELS, 'storage': 'Almacenamiento'}
+STAGE_SHORT_LABELS = ['CPU', 'Mother', 'RAM', 'GPU', 'Disco', 'Fuente', 'Gab.', 'Cooler']
+
+
+def stage_navigation(engine: ExpertEngine, selection: dict, step: int) -> str:
+    stages = []
+    for index, category in enumerate(CATEGORIES):
+        chosen = engine.by_id(category, selection.get(category))
+        label = STAGE_LABELS[category]
+        current = ' aria-current="step"' if index == step else ''
+        completed = ' is-complete' if chosen else ''
+        status = 'seleccionado' if chosen else 'pendiente'
+        stages.append(
+            f'<button type="button" class="stage-stop{completed}" data-stage="{category}"'
+            f' aria-label="Ir a {label}, {status}" title="{label}: {status}"{current}>'
+            f'<span class="stage-dot" aria-hidden="true">{"✓" if chosen else ""}</span>'
+            f'<span class="stage-name">{STAGE_SHORT_LABELS[index]}</span></button>'
+        )
+    return '<nav class="stage-navigation" aria-label="Etapas del armado">' + ''.join(stages) + '</nav>'
+
+
+def context_actions_html(engine: ExpertEngine, selection: dict, category: str) -> str:
+    actions = []
+    if engine.by_id(category, selection.get(category)):
+        actions.append(f'<button type="button" class="piece-remove" data-remove-part="{category}">Quitar {STAGE_LABELS[category]}</button>')
+    if category == 'cpu' and any(engine.by_id(cat, selection.get(cat)) for cat in CATEGORIES):
+        actions.append('<button type="button" class="piece-platform" data-open-platform>Cambiar Intel / AMD…</button>')
+    return '<div class="guided-piece-actions">' + ''.join(actions) + '</div>' if actions else ''
+
+
+def build_tools_html(selection: dict) -> str:
+    if not any(selection.values()):
+        return ''
+    return '<details class="build-options"><summary>Opciones del armado</summary><button type="button" data-open-reset>Reiniciar armado…</button></details>'
+
+
+HEADER_JS = "const openPlatform=" + open_edit_js('platform') + ";" + """
+let pendingStage=null;
+element.addEventListener('click',event=>{
+ const stage=event.target.closest('[data-stage]');
+ if(stage){pendingStage=stage.dataset.stage;trigger('navigate_stage',{category:pendingStage});}
+ const remove=event.target.closest('[data-remove-part]');
+ if(remove)trigger('remove_piece',{category:remove.dataset.removePart});
+ if(event.target.closest('[data-open-platform]'))openPlatform();
+});
+watch('value',()=>{
+ if(!pendingStage)return;
+ element.querySelector('[data-stage="'+pendingStage+'"]')?.focus({preventScroll:true});
+ pendingStage=null;
+});
+"""
+
+BUILD_TOOLS_JS = "const openReset=" + open_edit_js('reset') + ";" + """
+element.addEventListener('click',event=>{
+ if(event.target.closest('[data-open-reset]'))openReset();
+});
+"""
+
+SCENE_EVENTS_JS = """
+const categories=['cpu','motherboard','ram','gpu','storage','psu','case','cooler'];
+window.addEventListener('message',event=>{
+ const iframe=document.querySelector('iframe.pc-studio');
+ if(event.source!==iframe?.contentWindow||event.origin!==window.location.origin)return;
+ if(event.data?.type==='pc-builder:navigate'&&categories.includes(event.data.category)){
+   trigger('navigate_category',{category:event.data.category});
+ }
+});
+"""
+
+SCENE_FOCUS_JS = """() => {
+ const header=document.getElementById('guided_header');
+ if(!header)return [];
+ header.querySelector('[aria-current=step]')?.focus({preventScroll:true});
+ const rect=header.getBoundingClientRect();
+ if(rect.top<0||rect.bottom>innerHeight)header.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+ return [];
+}"""
 
 
 def studio_html(root: Path) -> str:
@@ -44,16 +123,23 @@ def short_spec(category: str, item: dict) -> str:
     return f"Hasta {item['max_tdp']} W"
 
 
-def guided_content(engine: ExpertEngine, selection: dict, step: int, budget: int, use_case: str) -> tuple[str, list, str | None, str]:
+def guided_content(engine: ExpertEngine, selection: dict, step: int, budget: int, use_case: str) -> tuple[str, str, str]:
     cat = CATEGORIES[step]
-    title, desc, label = COPY[cat]
+    title, desc, _ = COPY[cat]
     options = engine.compatible_options(cat, selection)
     chosen = engine.by_id(cat, selection.get(cat))
     if chosen and all(item['id'] != chosen['id'] for item in options):
         options = [chosen, *options]
     options = sorted(options, key=lambda item: item['price'])
-    labels = [(f"{item['model']}  ·  ${item['price']:,}\n{short_spec(cat, item)}", item['id']) for item in options]
-    heading = f'<div class="guided-heading"><span class="guided-kicker">PASO {step+1:02d} / 08 · {label.upper()}</span><h2>{title}</h2><p>{desc}</p></div>'
+    cards = component_cards(engine, cat, options, selection, budget, use_case)
+    heading = (
+        '<div class="guided-heading">'
+        f'<div class="stage-heading"><div><span class="stage-eyebrow">ETAPA DE CONSTRUCCIÓN</span>'
+        f'<strong class="stage-category">{STAGE_LABELS[cat]}</strong></div>'
+        f'<span class="stage-count">Paso {step+1:02d} de 08</span></div>'
+        f'{stage_navigation(engine, selection, step)}'
+        f'<h2>{title}</h2><p>{desc}</p>{context_actions_html(engine, selection, cat)}</div>'
+    )
     count = len(engine.missing_categories(selection))
     total = engine.total_cost(selection)
     conflicts = [c for c in engine.compatibility_checks(selection) if not c.ok]
@@ -61,18 +147,19 @@ def guided_content(engine: ExpertEngine, selection: dict, step: int, budget: int
     if conflicts:
         status = f'<div class="guided-notice bad">Revisá la compatibilidad: {html.escape(conflicts[0].message)}</div>'
     elif not options:
-        status = '<div class="guided-notice">No hay opciones compatibles. Volvé un paso o revisá tus elecciones en modo experto.</div>'
+        status = '<div class="guided-notice">Sin opciones compatibles. Revisá las otras piezas; para cambiar de plataforma, volvé a CPU.</div>'
     elif not count:
         status = '<div class="guided-notice good">✓ Tu PC está completa y sus componentes son compatibles.</div>'
     else:
         status = f'<div class="guided-notice good">✓ {len(options)} opciones · compatibilidad comprobada al elegir</div>'
     if not count and warnings:
-        status += f'<div class="guided-notice">Puede quedarse corta para {html.escape(use_case)}. Revisá la adecuación en modo experto.</div>'
+        status += f'<div class="guided-notice">Puede quedarse corta para {html.escape(profile_label(use_case))}. Revisá la adecuación en modo experto.</div>'
     if budget > 0 and total > budget:
-        status += f'<div class="guided-notice bad">Superás tu presupuesto en ${total-budget:,}. Elegí una opción más económica.</div>'
+        status += f'<div class="guided-notice bad">Superás tu presupuesto en {money(total-budget)}. Elegí una opción más económica.</div>'
     width = min(100, total / budget * 100) if budget > 0 else 0
-    summary = f'<div class="guided-summary"><div><span>TU INVERSIÓN</span><strong>${total:,}</strong></div><div class="guided-summary-right"><span>{"SIN TOPE" if budget <= 0 else "DE $"+format(budget,",")}</span><b>{8-count} / 8 piezas</b></div></div><div class="guided-budget-track"><i style="width:{width}%;background:{"var(--bad)" if total>budget>0 else "var(--accent)"}"></i></div>{status}'
-    return heading, labels, chosen['id'] if chosen else None, summary
+    summary = f'<div class="guided-summary"><div><span>TU INVERSIÓN · USD</span><strong>{money(total)}</strong></div><div class="guided-summary-right"><span>{"SIN TOPE" if budget <= 0 else "DE "+money(budget)}</span><b>{8-count} / 8 piezas</b></div></div><div class="guided-budget-track"><i style="width:{width}%;background:{"var(--bad)" if total>budget>0 else "var(--accent)"}"></i></div>{status}'
+    summary += savings_html(engine, selection, budget, use_case)
+    return heading, cards, summary
 
 
 GUIDED_CSS = """

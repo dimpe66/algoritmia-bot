@@ -127,4 +127,4 @@ def test_budget_pruning_reports_no_build_when_impossible(engine: ExpertEngine):
     selection, message = engine.recommend_build("Gaming", 50)
 
     assert selection == {}
-    assert "No encontre" in message
+    assert "No encontré" in message

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 from time import perf_counter
 from typing import TYPE_CHECKING
@@ -56,15 +56,43 @@ MARK = "·"
 
 @dataclass(frozen=True)
 class Transition:
-    """Una entrada de la funcion de transicion: delta(estado, simbolo)."""
+    """Una entrada de la función de transición: delta(estado, símbolo)."""
 
     state: str
     write: str
     move: int  # +1 derecha, -1 izquierda
 
 
+@dataclass(frozen=True, slots=True)
+class TapeFrame:
+    """Configuración y transición aplicada, con posiciones absolutas en la cinta."""
+
+    step: int
+    state: str
+    head: int
+    previous_state: str | None = None
+    read: str | None = None
+    write: str | None = None
+    write_at: int | None = None
+    move: int = 0
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class TuringExecution:
+    word: str
+    initial_tape: tuple[str, ...]
+    frames: list[TapeFrame]
+    trace: list[str]
+    outcome: str  # accepted, rejected, limit o invalid
+
+    @property
+    def accepted(self) -> bool:
+        return self.outcome == "accepted"
+
+
 class TuringMachine:
-    """Maquina de Turing deterministica de una cinta."""
+    """Máquina de Turing deterministica de una cinta."""
 
     def __init__(
         self,
@@ -95,22 +123,39 @@ class TuringMachine:
         return sorted(found)
 
     def run(self, word: str, max_steps: int = 10_000) -> tuple[bool, list[str]]:
-        """Ejecuta la maquina y devuelve (acepta, traza paso a paso)."""
+        """Ejecuta la máquina y devuelve (acepta, traza paso a paso)."""
+        result = self.execute(word, max_steps)
+        return result.accepted, result.trace
+
+    def execute(self, word: str, max_steps: int = 10_000) -> TuringExecution:
+        """La traza textual y la animación consumen esta misma ejecución.
+
+        Cada cuadro guarda la escritura y el movimiento, sin copiar toda la
+        cinta en cada paso. `origin` conserva índices absolutos si crece a la
+        izquierda: la vista puede reconstruirla sin interpretar texto.
+        """
         tape = [BLANK] + list(word) + [BLANK]
+        initial_tape = tuple(tape)
+        origin = 0
         head = 1
         state = self.initial
         steps = 0
         trace = [self._snapshot(steps, state, tape, head)]
+        frames = [TapeFrame(steps, state, head)]
 
         while state not in (self.accept, self.reject):
             if steps >= max_steps:
                 trace.append(f"Corte: se superaron {max_steps} pasos.")
-                return False, trace
+                return TuringExecution(word, initial_tape, frames, trace, "limit")
 
+            previous_state, read = state, tape[head]
+            write_at = head + origin
             transition = self.delta.get((state, tape[head]))
             if transition is None:
                 state = self.reject
-                trace.append(self._snapshot(steps, state, tape, head, "no hay transicion definida"))
+                trace.append(self._snapshot(steps, state, tape, head, "no hay transición definida"))
+                frames.append(TapeFrame(steps, state, head + origin, previous_state,
+                                        read=read, note="no hay transición definida"))
                 break
 
             tape[head] = transition.write
@@ -120,13 +165,17 @@ class TuringMachine:
 
             if head < 0:
                 tape.insert(0, BLANK)
+                origin -= 1
                 head = 0
             while head >= len(tape):
                 tape.append(BLANK)
 
             trace.append(self._snapshot(steps, state, tape, head))
+            frames.append(TapeFrame(steps, state, head + origin, previous_state, read,
+                                    transition.write, write_at, transition.move))
 
-        return state == self.accept, trace
+        outcome = "accepted" if state == self.accept else "rejected"
+        return TuringExecution(word, initial_tape, frames, trace, outcome)
 
     def _snapshot(self, step: int, state: str, tape: list[str], head: int, note: str = "") -> str:
         left = "".join(tape[:head])
@@ -136,7 +185,7 @@ class TuringMachine:
         return f"paso {step:>3} | {state:<14} | {left}[{cell}]{right}{suffix}"
 
     def transitions_table(self) -> list[str]:
-        """Funcion de transicion en formato legible, para el informe."""
+        """Función de transición en formato legible, para el informe."""
         rows = []
         for (state, symbol) in sorted(self.delta):
             transition = self.delta[(state, symbol)]
@@ -148,9 +197,9 @@ class TuringMachine:
 def build_equality_tm(alphabet: list[str], separator: str = "#") -> TuringMachine:
     """Construye la MT que decide L = {w#w}.
 
-    Estrategia clasica de ida y vuelta: marcar el primer simbolo pendiente de la
+    Estrategia clasica de ida y vuelta: marcar el primer símbolo pendiente de la
     mitad izquierda y recordarlo en el estado, cruzar el separador, comparar con
-    el primer simbolo pendiente de la mitad derecha, marcarlo y volver al extremo
+    el primer símbolo pendiente de la mitad derecha, marcarlo y volver al extremo
     izquierdo. Acepta cuando ambas mitades quedaron completamente marcadas.
     """
     delta: dict[tuple[str, str], Transition] = {}
@@ -196,21 +245,25 @@ class SocketTuringMachine:
     """Decide si el socket del CPU y el de la motherboard son el mismo.
 
     La entrada se codifica como `socket_cpu#socket_motherboard`. El alfabeto se
-    deriva de la propia entrada, asi que tambien sirve para cadenas mas ricas
+    deriva de la propia entrada, así que también sirve para cadenas más ricas
     como `AM5,DDR5,ATX#AM5,DDR5,ATX`.
     """
 
     separator = "#"
 
     def run(self, tape: str) -> tuple[bool, list[str]]:
+        result = self.execute(tape)
+        return result.accepted, result.trace
+
+    def execute(self, tape: str, max_steps: int = 10_000) -> TuringExecution:
         if MARK in tape or BLANK in tape:
-            return False, [f"Entrada invalida: '{MARK}' y '{BLANK}' son simbolos reservados de la cinta."]
+            return TuringExecution(tape, (), [], [f"Entrada inválida: '{MARK}' y '{BLANK}' son símbolos reservados de la cinta."], "invalid")
         if tape.count(self.separator) != 1:
-            return False, [f"Entrada invalida: se requiere exactamente un separador '{self.separator}'."]
+            return TuringExecution(tape, (), [], [f"Entrada inválida: se requiere exactamente un separador '{self.separator}'."], "invalid")
 
         alphabet = sorted({symbol for symbol in tape if symbol != self.separator})
         machine = build_equality_tm(alphabet, self.separator)
-        accepted, trace = machine.run(tape)
+        result = machine.execute(tape, max_steps)
 
         header = [
             f"L = {{w{self.separator}w}}  con Sigma = {{{', '.join(alphabet)}}}",
@@ -218,7 +271,7 @@ class SocketTuringMachine:
             f"Entrada: {tape}",
             "",
         ]
-        return accepted, header + trace
+        return replace(result, trace=header + result.trace)
 
 
 def run_complexity_experiment(
@@ -228,18 +281,18 @@ def run_complexity_experiment(
     max_per_category: int,
     brute_force_limit: int = 400_000,
 ) -> list[dict[str, object]]:
-    """Mide el efecto de la poda sobre el espacio de busqueda.
+    """Mide el efecto de la poda sobre el espacio de búsqueda.
 
-    Para cada tamaño de catalogo compara dos formas de resolver el mismo problema:
+    Para cada tamaño de catálogo compara dos formas de resolver el mismo problema:
 
     - **sin poda**: enumerar el producto cartesiano completo y filtrar al final;
     - **con poda**: backtracking que abandona una rama apenas viola una regla o
       no entra en el presupuesto.
 
     Compara cantidad de soluciones y mejor objetivo, incluidas penalizaciones.
-    Igualar solo las cantidades no demuestra conservar el óptimo. La enumeracion
+    Igualar solo las cantidades no demuestra conservar el óptimo. La enumeración
     completa se saltea cuando supera `brute_force_limit` combinaciones, porque
-    crece como n^8 para ocho categorias fijas y bloquearia la interfaz.
+    crece como n^8 para ocho categorías fijas y bloquearia la interfaz.
     """
     from src.expert_engine import CATEGORIES
 

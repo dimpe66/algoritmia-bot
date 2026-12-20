@@ -8,3 +8,40 @@ RUN_SLOW_TESTS=1 python -m pytest -q -rs
 Navegador: Chromium (Playwright), escritorio y movil.
 OK: WebGL, seleccion, pasos, despiece, zoom, cambio de modos con escena persistente, armado completo, encendido, consultas Prolog con y sin soluciones, vista movil sin overflow y movimiento reducido.
 Sin errores JavaScript. Capturas revisadas en .artifacts/.
+
+Actualizacion de experiencia de armado:
+python -m pytest -q -rs: 87 passed, 1 skipped in 81.24s.
+La omision es la comparacion lenta a catalogo completo ya verificada en la validacion anterior; no se modifico el algoritmo de busqueda.
+8 pruebas nuevas verifican indicadores contra los umbrales del motor, ahorro compatible y reportes PDF independientes de cambios posteriores.
+Playwright: perfiles e iconos locales, seleccion y foco/scroll de tarjetas, scroll real del menu experto, cancelacion y confirmacion, conservacion de la PC si el presupuesto no tiene solucion, resumen y descarga PDF, aplicacion de un ahorro real, Prolog, movil y movimiento reducido.
+Verificacion adicional: GPU de 1 y 3 ventiladores, HDD y variantes de refrigeracion stock/torre/liquida. Sin errores JavaScript.
+pip check: No broken requirements found.
+
+Edicion del armado y asistencia grafica:
+python -m pytest tests/test_building_ux.py tests/test_engine.py -q: 23 passed in 6.07s.
+Se verifica que retirar una pieza conserva las demas y reduce el costo exacto; liberar la plataforma habilita CPU AMD e Intel y motherboards del socket correcto; reiniciar limpia las ocho categorias sin mutar el estado anterior.
+Playwright: eliminacion del chat, quitar/reponer una pieza, cancelar cambio de plataforma con boton o Escape, liberar CPU/motherboard/RAM/cooler conservando las otras cuatro piezas, seleccionar Intel y motherboard compatible, cancelar y confirmar reinicio desde experto, conservar perfil y limites de presupuesto, conservar la escena entre modos.
+Tambien se verificaron armado automatico, PDF de una configuracion, sugerencias de ahorro, consultas reales SWI-Prolog con y sin soluciones, escritorio/movil y movimiento reducido. Sin errores JavaScript.
+
+Navegacion contextual del configurador:
+Playwright verifica ocho puntos conectados dentro del encabezado del panel, salto libre entre categorias sin modificar la seleccion, activacion con Enter y conservacion del foco, marcas de seleccion y cambio Intel/AMD visible solo en CPU.
+Se verifican quitar/reponer una pieza, cancelar y confirmar cambio de plataforma, reiniciar desde Opciones del armado y desde experto, conservar presupuesto/perfil, y navegar en movil sin overflow horizontal. Tambien pasan los flujos de Prolog, PDF, ahorro y persistencia de la escena. Sin errores JavaScript.
+
+Cinta 3D de Turing y revision de textos:
+26 pruebas de modelos formales y puente visual: configuraciones reconstruidas contra delta, cinta con crecimiento a la izquierda, rechazo sin transicion, limite separado de rechazo, Unicode y transporte HTML seguro.
+Verificacion general: 104 pruebas pasaron en la ejecucion completa; las cuatro comprobaciones de mensajes anteriores sin tildes se ajustaron al texto corregido y pasaron al reejecutarse. La unica omision sigue siendo la comparacion exhaustiva del catalogo, ya verificada en la entrega anterior.
+Playwright: cinta 3D real, paso siguiente/anterior, reproduccion/pausa/velocidad, linea de tiempo por teclado, repetir entradas identicas, aceptacion, rechazo, cadenas vacias, Unicode, entrada invalida, limite de 10000 pasos, escena persistente entre pestanas, movimiento reducido y movil sin overflow. Sin errores JavaScript.
+Selector de uso: Cambiar agrupado junto al perfil en escritorio. Auditoria de etiquetas, ayudas y textos HTML de todos los menus sin palabras pendientes de las tildes revisadas; las claves internas de perfiles y los identificadores de Prolog se conservan.
+La verificacion completa del configurador tambien pasa con los textos corregidos: perfiles con tildes, ocho etapas, seleccion/reinicio/plataforma, recomendaciones, PDF individual, consultas SWI-Prolog con y sin soluciones y vista movil. Sin errores JavaScript.
+
+Reinicio completo al cambiar de plataforma (reemplaza el borrado parcial anterior):
+Cambiar Intel/AMD limpia las ocho piezas y vuelve a CPU con costo cero, conservando solo perfil y limites del presupuesto. Cancelar conserva la seleccion previa. El dialogo informa explicitamente que tambien se retiran GPU, almacenamiento, fuente y gabinete.
+Cobertura real del catalogo: 57/57 componentes, incluidos 10/10 CPUs, tienen al menos un armado completo compatible. Verificado con Python y SWI-Prolog sin tope de presupuesto ni exigencia de adecuacion; testigos en docs/catalog_coverage.json. Los precios registrados no se presentan como costos minimos.
+71 pruebas de edicion/cobertura pasaron; tambien pasa la nueva regresion que reproduce un Ryzen 7 7700 sin motherboards por conservar un gabinete mATX/ITX y un disco SATA, y comprueba que el reinicio completo devuelve las opciones AM5.
+Playwright completo: confirmacion con aviso de las ocho piezas, cancelar/Escape sin cambios, reinicio total a costo cero, Ryzen 7 7700 con motherboards disponibles despues de reiniciar, nuevo cambio a Intel y motherboard compatible, y conservacion de perfil/presupuesto. Tambien pasan los demas flujos del configurador y movil; sin errores JavaScript.
+
+Interaccion de la escena y presupuesto:
+Suite completa con RUN_SLOW_TESTS=1: 179 passed in 409.82s, sin omisiones; resultados en docs/resultados_pruebas.xml.
+Playwright de escena: controles SVG visibles, Expandir/Contraer, encendido con diferencia visual, identificacion por raycasting, tarjeta que abre su categoria conservando la seleccion, cierre por fondo/X/Escape/clic externo y controles visibles en movil. Sin errores JavaScript.
+Presupuesto: minimo superior al maximo positivo bloquea recomendacion y resumen, conserva las piezas y marca ambos campos. Se verifican igualdad, importes invalidos y maximo cero como sin tope. El generador PDF rechaza rangos invalidos. El recorrido completo del configurador tambien pasa.
+La escena conserva las luces interiores en la raiz para mantener estable el conjunto de luces y evita renderizar cuadros identicos cuando no hay animaciones activas.

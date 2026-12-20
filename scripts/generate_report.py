@@ -9,31 +9,12 @@ sys.path.insert(0, str(ROOT))
 
 from src.expert_engine import ExpertEngine, CATEGORIES
 from src.formal_models import Automaton, build_equality_tm, run_complexity_experiment
-from markdown_it import MarkdownIt
-
-
-def diagram(nodes, edges, width=1000, height=330):
-    """SVG portable y legible al imprimir; no requiere un servicio externo."""
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="Diagrama de estados"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="#64786c"/></marker></defs><rect width="100%" height="100%" fill="#f5f8f3" rx="16"/>']
-    for start, end, label, bend in edges:
-        x,y = nodes[start][:2]; xx,yy = nodes[end][:2]
-        if start == end:
-            path = f'M{x-25},{y-28} C{x-90},{y-110} {x+90},{y-110} {x+25},{y-28}'
-            tx,ty=x,y-95
-        elif bend:
-            offset = 30 if bend > 0 else -30
-            path = f'M{x},{y+offset} Q{(x+xx)/2},{y+bend} {xx},{yy+offset}'
-            tx,ty=(x+xx)/2,y+bend*.55+(10 if bend > 0 else -10)
-        else:
-            path = f'M{x+70},{y} L{xx-74},{yy}'
-            tx,ty=(x+xx)/2,(y+yy)/2-12
-        out.append(f'<path d="{path}" fill="none" stroke="#64786c" stroke-width="1.8" marker-end="url(#arrow)"/><text x="{tx}" y="{ty}" text-anchor="middle" font-size="10" fill="#44584b">{label}</text>')
-    for name,(x,y,title,accept) in nodes.items():
-        out.append(f'<rect x="{x-70}" y="{y-28}" width="140" height="56" rx="18" fill="white" stroke="#789367" stroke-width="1.8"/>')
-        if accept: out.append(f'<rect x="{x-65}" y="{y-23}" width="130" height="46" rx="14" fill="none" stroke="#789367"/>')
-        out.append(f'<text x="{x}" y="{y+4}" text-anchor="middle" fill="#243b2c" font-family="sans-serif" font-size="11">{title}</text>')
-    out.append('</svg>')
-    return ''.join(out)
+from report_figures import automaton_svg, turing_svg, architecture_svg
+from report_content import academic_content
+from report_template import cover_html, write_report
+from report_evidence import report_evidence
+from src.prolog_bridge import PrologBridge
+import tempfile
 
 
 def main():
@@ -41,15 +22,10 @@ def main():
     engine=ExpertEngine(ROOT/'data/components.json')
     rows=run_complexity_experiment(engine,'Gaming',1500,4)
     (folder/'experimento.json').write_text(json.dumps({'python':platform.python_version(),'perfil':'Gaming','presupuesto':1500,'resultados':rows},indent=2),encoding='utf8')
-    automaton=diagram({
-        'i':(95,140,'INICIO',False),'u':(290,140,'USO_ELEGIDO',False),
-        'c':(490,140,'CONFIGURANDO',False),'v':(700,140,'VALIDACION',False),'a':(900,140,'ACEPTADA',True)
-    }, [('i','u','elegir_uso',0),('u','c','definir_presupuesto',0),('c','c','seleccionar_componente',0),('c','v','completar',0),('v','a','validar_ok',0),('v','c','validar_error',150)])
-    turing=diagram({
-        'l':(95,145,'q_lee',False),'b':(300,145,'q_busca_a',False),
-        'c':(510,145,'q_compara_a',False),'v':(720,145,'q_vuelve',False),
-        'a':(930,145,'q_verifica / acepta',True)
-    }, [('l','b','a → marca,R',0),('b','b','b → b,R; hasta #',0),('b','c','# → #,R',0),('c','v','a → marca,L',0),('v','l','hasta blanco; R',150),('l','a','# y derecha marcada',-100)])
+    automaton=automaton_svg()
+    turing=turing_svg()
+    architecture=architecture_svg()
+    (folder/'arquitectura.svg').write_text(architecture,encoding='utf8')
     (folder/'automata.svg').write_text(automaton,encoding='utf8')
     (folder/'turing.svg').write_text(turing,encoding='utf8')
     machine=build_equality_tm(['a','b'])
@@ -58,8 +34,6 @@ def main():
     for r in rows:
         table+=f"| {r['por_categoria']} | {r['combinaciones']:,} | {r['validas']} | {r['nodos_con_poda']} | {r['ms_con_poda']} | {r['ms_sin_poda']} | {r['objetivo_con_poda']} / {r['objetivo_sin_poda']} | {r['mismo_resultado']} |\n"
     sizes=' × '.join(str(len(engine.components[c])) for c in CATEGORIES)
-    validation_path = folder/'validacion.txt'
-    validation = validation_path.read_text(encoding='utf8') if validation_path.exists() else 'Ejecutar la suite para registrar la validación.'
     md=f'''# Sistema experto para configurar computadoras
 
 Trabajo final · Algorítmica y Lógica Computacional · UCA
@@ -70,16 +44,18 @@ Una lista de componentes no garantiza una computadora compatible, adecuada al us
 
 Se implementaron un modo básico guiado con visualización 3D ilustrativa y un modo experto con selección directa, atributos y diagnóstico. Ambos comparten el estado por sesión. La vista representa el montaje con animaciones, giro, zoom y despiece. Las geometrías son esquemáticas: no son modelos CAD de cada fabricante.
 
+La elección del perfil se realiza en un diálogo con actividades y programas de ejemplo. Las tarjetas explican la adecuación al uso y destacan precios en USD; sus indicadores provienen del catálogo y no son benchmarks. Al superar el presupuesto se sugieren reemplazos compatibles que el usuario decide aplicar. El armado automático requiere confirmación y conserva la selección anterior si no existe solución. Se puede quitar una pieza, o reiniciar todo el armado para cambiar entre Intel y AMD; el reinicio exige confirmación y retira las ocho piezas para evitar restricciones heredadas. La asistencia se integra en los filtros, las explicaciones y el diagnóstico del configurador. Al finalizar, el usuario revisa un resumen y descarga un PDF de esa configuración. Las GPU ilustrativas varían en tamaño y cantidad de ventiladores; también se distinguen refrigeración stock, torre y líquida, y unidades NVMe, SATA SSD y HDD.
+
 ## 2. Arquitectura y tecnologías
 
-`data/components.json → hechos Prolog → knowledge_base.pl → PySwip → motor Python → Gradio / bot`
+`data/components.json → hechos Prolog → knowledge_base.pl → PySwip → motor Python → guía gráfica Gradio`
 
 - **Datos:** JSON editable, ocho categorías, {sum(len(v) for v in engine.components.values())} componentes. El editor valida los campos y regenera los hechos.
 - **Conocimiento:** reglas declarativas de SWI-Prolog para socket, memoria, almacenamiento, gabinete, refrigeración y fuente.
 - **Integración:** PySwip consulta SWI-Prolog; el bridge serializa las consultas de los hilos de Gradio. El estado y errores del motor son visibles y existe reconexión.
 - **Aplicación:** Python coordina la selección y conserva una implementación equivalente para respaldo y búsqueda intensiva. Un error del motor cambia el estado a respaldo Python y muestra la causa.
-- **Interfaz:** Gradio, con estados por sesión. Three.js r160 vendorizado renderiza la escena WebGL, sin depender de un CDN durante la demo. La escena persiste al cambiar selecciones y respeta movimiento reducido.
-- **Bot:** reconocimiento de intenciones por palabras clave. Consulta faltantes, compatibilidad, presupuesto, adecuación y próximo paso. No usa aprendizaje automático.
+- **Interfaz:** Gradio, con estados por sesión. Three.js r160 vendorizado renderiza las escenas WebGL sin depender de un CDN. Las escenas persisten al cambiar selecciones y respetan movimiento reducido.
+- **Asistencia gráfica:** filtros de compatibilidad, explicaciones, presupuesto, adecuación y próximo paso durante la elección de piezas.
 
 La validación interactiva utiliza Prolog cuando está disponible. La recomendación enumera y filtra en Python para evitar cientos de miles de cruces Python–Prolog; la configuración elegida vuelve a validarse al mostrarse. Las pruebas comparan ambos motores sobre muestras, no constituyen una demostración de equivalencia universal.
 
@@ -99,7 +75,7 @@ El diagnóstico separa **compatibilidad** (restricciones obligatorias), **adecua
 
 ## 4. Autómata finito del proceso
 
-Se define M = (Q, Σ, δ, q₀, F), con Q = {{INICIO, USO_ELEGIDO, CONFIGURANDO, VALIDACION, ACEPTADA, ERROR}}, q₀ = INICIO y F = {{ACEPTADA}}. Σ contiene los seis eventos del diagrama. Las transiciones no definidas van al estado pozo ERROR; desde ERROR cualquier evento permanece en ERROR.
+Se define M = (Q, Σ, δ, q₀, F), con Q = {{INICIO, USO_ELEGIDO, CONFIGURANDO, VALIDACION, ACEPTADA, ERROR}}, q₀ = INICIO y F = {{ACEPTADA}}. Σ contiene los seis eventos del diagrama. Las transiciones no definidas llevan a ERROR, interpretado como estado pozo. La implementación informa el primer evento inválido y termina ese recorrido.
 
 {automaton}
 
@@ -107,7 +83,7 @@ Una secuencia aceptada es `elegir_uso, definir_presupuesto, seleccionar_componen
 
 ## 5. Máquina de Turing
 
-Se construye una MT determinista de una cinta para L = {{w#w | w ∈ Σ*}}. Para el modelo teórico se fija un alfabeto, por ejemplo Σ = {{a,b}}. La demostración de sockets construye la tabla usando los caracteres de la entrada. Γ = Σ ∪ {{#, _, ·}}; `_` es blanco y `·` marca un símbolo procesado. La entrada debe tener exactamente un separador y no contener blanco ni marca. Se acepta `#`, correspondiente a w = ε.
+Se construye una MT determinista de una cinta para L = {{w#w | w ∈ Σ*}}. Para el modelo teórico se fija un alfabeto, por ejemplo Σ = {{a,b}}. La simulación de sockets construye la tabla usando los caracteres de la entrada. Γ = Σ ∪ {{#, _, ·}}; `_` es blanco y `·` marca un símbolo procesado. La entrada debe tener exactamente un separador y no contener blanco ni marca. Se acepta `#`, correspondiente a w = ε.
 
 La máquina marca el primer símbolo pendiente de la izquierda, lo recuerda en el estado q_busca_a, cruza #, compara el siguiente símbolo pendiente de la derecha, lo marca y vuelve al inicio. Cuando no queda izquierda, comprueba que tampoco quede derecha. Diferencias, longitudes distintas y transiciones no definidas rechazan. El simulador corta a los 10.000 pasos: un corte se informa y no demuestra que la entrada no pertenezca al lenguaje.
 
@@ -143,13 +119,7 @@ Se compara el mismo catálogo recortado, presupuesto 1500 y perfil Gaming. Ambas
 
 Tiempos obtenidos con Python {platform.python_version()} en esta ejecución; varían por equipo y carga. Una medición por tamaño es ilustrativa, no un benchmark estadístico. La enumeración se omite por encima de 400.000 combinaciones y se informa «no medido», sin afirmar equivalencia para esa fila. El archivo `experimento.json` conserva los resultados numéricos.
 
-## 9. Validación y casos de demostración
-
-Registro de esta entrega:
-
-```text
-{validation.strip()}
-```
+## 9. Verificación del sistema
 
 La suite cubre incompatibilidad de socket, potencia de fuente, filtrado relevante, alta/edición/baja del catálogo, persistencia, estados del autómata, cinta de Turing y búsqueda contra fuerza bruta. También cubre categorías vacías, fallos visibles de Prolog, óptimos con penalización y presupuesto sin tope. La integración real compara reglas Python y SWI-Prolog en muestras e incluye consultas con y sin soluciones.
 
@@ -160,13 +130,11 @@ $env:RUN_SLOW_TESTS="1"
 .\\.venv\\Scripts\\python.exe -m pytest -q -rs
 ```
 
-SWI-Prolog debe estar instalado para que sus pruebas no se omitan. El resultado de la ejecución de validación se guarda en `docs/validacion.txt`. La verificación visual en navegador debe comprobar selección, navegación, giro, zoom, despiece, persistencia entre modos y consultas Prolog.
+SWI-Prolog debe estar instalado para ejecutar las pruebas de integración. Los resultados automatizados se conservan en `docs/resultados_pruebas.xml`. Los recorridos de navegador cubren selección, navegación, giro, zoom, despiece, persistencia de las escenas y consultas Prolog.
 
-Casos para exponer: (1) PC completa dentro del presupuesto; (2) Ryzen 7 7700 con Gigabyte B760M, rechazado por socket; (3) fuente insuficiente para CPU y GPU; (4) PC compatible pero poco adecuada al uso; (5) presupuesto que no permite una configuración completa.
+## 10. Instalación y ejecución
 
-## 10. Instalación, uso y entrega
-
-Se requieren Python 3.12, las dependencias de `requirements.txt`, SWI-Prolog de 64 bits y un navegador con WebGL para 3D. El modo experto funciona sin WebGL. `requirements-dev.txt` incorpora las herramientas de prueba visual y regeneración del informe.
+Se requieren Python 3.12, las dependencias de `requirements.txt`, SWI-Prolog de 64 bits y un navegador con WebGL para las vistas 3D. El modo experto permite configurar componentes sin WebGL. `requirements-dev.txt` incorpora las herramientas de pruebas automatizadas y verificación en navegador.
 
 ```powershell
 python -m venv .venv
@@ -175,11 +143,11 @@ winget install --id SWI-Prolog.SWI-Prolog --exact
 .\\.venv\\Scripts\\python.exe app.py
 ```
 
-Abrir la URL local indicada. Para regenerar el informe: `python scripts/generate_report.py`. El HTML incluye los gráficos y puede imprimirse como PDF desde el navegador sin conexión. Para la defensa se propone: problema (1 min), arquitectura y Prolog (3 min), demo (3 min), modelos y complejidad (4 min), validación y límites (2 min).
+La aplicación se publica de forma local en `http://127.0.0.1:7860`. La variable `APP_PORT` permite modificar el puerto. Al iniciar se carga el catálogo y se intenta conectar el motor SWI-Prolog; el estado de la conexión se consulta en la pestaña Prolog.
 
 ## 11. Limitaciones y evolución
 
-Los precios y scores son orientativos, la compatibilidad es parcial (no cubre BIOS, todos los conectores ni todas las tolerancias físicas), el catálogo se comparte entre sesiones y no tiene autenticación. El bot entiende intenciones limitadas. La escena aproxima atributos como formato, longitud o cantidad de módulos; no certifica encastres. El prototipo está orientado a una demostración local. La búsqueda y la interpretación de reglas se duplican entre Python y Prolog y requieren mantener pruebas de paridad.
+Los precios y scores son orientativos, la compatibilidad es parcial (no cubre BIOS, todos los conectores ni todas las tolerancias físicas), el catálogo se comparte entre sesiones y no tiene autenticación. La escena aproxima atributos como formato, longitud o cantidad de módulos; no certifica encastres. El prototipo está orientado a una demostración local. La búsqueda y la interpretación de reglas se duplican entre Python y Prolog y requieren mantener pruebas de paridad.
 
 Evolución propuesta: calibrar perfiles, ampliar reglas, agregar trazas de inferencia explicadas, historial/exportación de configuraciones y ampliar el catálogo con fuentes verificadas.
 
@@ -199,20 +167,21 @@ Evolución propuesta: calibrar perfiles, ampliar reglas, agregar trazas de infer
 {chr(10).join(machine.transitions_table())}
 ```
 '''
-    (folder/'informe_final.md').write_text(md,encoding='utf8')
-    body=MarkdownIt('default',{'html':True}).render(md)
-    document='''<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Informe final · Sistema experto de PCs</title><style>body{font:15px/1.75 system-ui,sans-serif;color:#273b31;max-width:1000px;margin:55px auto;padding:0 28px}h1{font-size:38px;line-height:1.2;letter-spacing:-1px}h2{margin-top:44px;border-top:1px solid #dde5d9;padding-top:22px}pre{background:#f2f6ef;padding:18px;overflow:auto;font-size:12px}code{font-size:.9em}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #dce4d7;padding:9px;text-align:left}svg{width:100%;height:auto}a{color:#4b7431}@media print{body{margin:0;max-width:none;font-size:10pt}h2{break-after:avoid}svg,table,pre{break-inside:avoid}a{color:inherit}pre{white-space:pre-wrap}}</style></head><body>'''+body+'</body></html>'
-    (folder/'informe_final.html').write_text(document,encoding='utf8')
-    if '--pdf' in sys.argv:
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
-            page.goto((folder/'informe_final.html').as_uri())
-            page.pdf(path=str(folder/'informe_final.pdf'), format='A4', print_background=True,
-                     margin={'top':'16mm','bottom':'16mm','left':'12mm','right':'12mm'})
-            browser.close()
-    print('Informe generado en docs/informe_final.html y docs/informe_final.md')
+    metadata=json.loads((folder/'report_metadata.json').read_text(encoding='utf8'))
+    with tempfile.TemporaryDirectory(prefix='report-prolog-') as temp:
+        bridge=PrologBridge(engine,ROOT/'prolog/knowledge_base.pl',Path(temp)/'facts.pl')
+        if not bridge.connect():
+            raise RuntimeError('El informe requiere comprobar la consulta Prolog: '+bridge.error)
+        query_results=bridge.query("compatible_cpu_mb('ryzen_7_7700', MB)")
+        assert bridge.query("compatible_cpu_mb('ryzen_7_7700', 'gigabyte_b760m')")==[]
+        number=bridge.query('current_prolog_flag(version, Version)')[0]['Version']
+        prolog_version=f'{number//10000}.{number//100%100}.{number%100}'
+    (folder/'consulta_prolog.json').write_text(json.dumps(query_results,indent=2,ensure_ascii=False),encoding='utf8')
+    verification=report_evidence(folder,engine,prolog_version)
+    md=academic_content(md,engine,architecture,query_results,verification)
+    (folder/'informe_final.md').write_text(cover_html(metadata)+'\n\n'+md,encoding='utf8')
+    write_report(md,metadata,folder,pdf='--pdf' in sys.argv)
+    print('Informe técnico actualizado: docs/informe_final.html y docs/informe_final.md')
 
 
 if __name__ == '__main__':

@@ -53,7 +53,7 @@ def atom_list(values: list[Any]) -> str:
 def export_facts(engine: ExpertEngine, output_path: str | Path = "prolog/generated_facts.pl") -> Path:
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["% Hechos generados automaticamente desde data/components.json", ""]
+    lines = ["% Hechos generados automáticamente desde data/components.json", ""]
 
     for item in engine.components["cpu"]:
         lines.append(
@@ -170,7 +170,7 @@ class PrologBridge:
 
     def query(self, expression: str, limit: int = 100) -> list[dict[str, Any]]:
         if not self.available or self.prolog is None:
-            raise RuntimeError("Prolog no esta disponible. Instala SWI-Prolog y verifica PySwip.")
+            raise RuntimeError("Prolog no está disponible. Instalá SWI-Prolog y verificá PySwip.")
         with PROLOG_LOCK:
             return list(self.prolog.query(expression, maxresult=limit))
 

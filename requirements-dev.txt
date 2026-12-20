@@ -1,3 +1,4 @@
 -r requirements.txt
 playwright>=1.50,<2
 markdown-it-py>=3,<5
+pypdf>=6,<7

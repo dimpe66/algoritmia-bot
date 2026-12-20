@@ -1,0 +1,985 @@
+{
+  "generated_at": "2026-12-20T18:15:49.814871-03:00",
+  "environment": {
+    "Sistema operativo": "Windows 10",
+    "Python": "3.12.10",
+    "SWI-Prolog": "11.0.3",
+    "PySwip": "0.3.3",
+    "Gradio": "6.25.0",
+    "ReportLab": "4.5.1",
+    "Pytest": "9.1.1",
+    "Playwright": "1.66.1",
+    "Three.js": "r160 (distribución local)"
+  },
+  "tests": {
+    "tests": 179,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "passed": 179,
+    "duration_seconds": 409.8,
+    "timestamp": "2026-12-20T18:00:49.470778-03:00",
+    "full_catalog_comparison": true,
+    "files": {
+      "tests/test_building_ux.py": 27,
+      "tests/test_catalog_coverage.py": 57,
+      "tests/test_crud.py": 21,
+      "tests/test_engine.py": 9,
+      "tests/test_formal_models.py": 20,
+      "tests/test_prolog_parity.py": 6,
+      "tests/test_regressions.py": 15,
+      "tests/test_search.py": 18,
+      "tests/test_turing_ui.py": 6
+    }
+  },
+  "catalog": {
+    "components": 57,
+    "covered": 57,
+    "missing_categories": [],
+    "uncovered": [],
+    "budget_limit": null,
+    "verified_with": "Python y SWI-Prolog",
+    "examples": [
+      {
+        "category": "cpu",
+        "component_id": "i3_12100f",
+        "model": "Core i3-12100F",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "cpu",
+        "component_id": "i5_11400",
+        "model": "Core i5-11400",
+        "build": {
+          "cpu": "i5_11400",
+          "motherboard": "msi_b560",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 544
+      },
+      {
+        "category": "cpu",
+        "component_id": "ryzen_5_5600",
+        "model": "Ryzen 5 5600",
+        "build": {
+          "cpu": "ryzen_5_5600",
+          "motherboard": "asrock_a520m",
+          "ram": "patriot_8_ddr4",
+          "storage": "seagate_2tb_hdd",
+          "case": "cooler_master_q300l",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 455
+      },
+      {
+        "category": "cpu",
+        "component_id": "i5_12400f",
+        "model": "Core i5-12400F",
+        "build": {
+          "cpu": "i5_12400f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 512
+      },
+      {
+        "category": "cpu",
+        "component_id": "ryzen_7_5700x",
+        "model": "Ryzen 7 5700X",
+        "build": {
+          "cpu": "ryzen_7_5700x",
+          "motherboard": "asrock_a520m",
+          "ram": "patriot_8_ddr4",
+          "storage": "seagate_2tb_hdd",
+          "case": "cooler_master_q300l",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 490
+      },
+      {
+        "category": "cpu",
+        "component_id": "ryzen_5_7600",
+        "model": "Ryzen 5 7600",
+        "build": {
+          "cpu": "ryzen_5_7600",
+          "motherboard": "msi_b650",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 729
+      },
+      {
+        "category": "cpu",
+        "component_id": "ryzen_7_7700",
+        "model": "Ryzen 7 7700",
+        "build": {
+          "cpu": "ryzen_7_7700",
+          "motherboard": "msi_b650",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 829
+      },
+      {
+        "category": "cpu",
+        "component_id": "i7_13700",
+        "model": "Core i7-13700",
+        "build": {
+          "cpu": "i7_13700",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 727
+      },
+      {
+        "category": "cpu",
+        "component_id": "ryzen_9_7900x",
+        "model": "Ryzen 9 7900X",
+        "build": {
+          "cpu": "ryzen_9_7900x",
+          "motherboard": "msi_b650",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 964
+      },
+      {
+        "category": "cpu",
+        "component_id": "i9_13900k",
+        "model": "Core i9-13900K",
+        "build": {
+          "cpu": "i9_13900k",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "arctic_lf2_240",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 957
+      },
+      {
+        "category": "motherboard",
+        "component_id": "asrock_a520m",
+        "model": "A520M-HDV",
+        "build": {
+          "cpu": "ryzen_5_5600",
+          "motherboard": "asrock_a520m",
+          "ram": "patriot_8_ddr4",
+          "storage": "seagate_2tb_hdd",
+          "case": "cooler_master_q300l",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 455
+      },
+      {
+        "category": "motherboard",
+        "component_id": "asus_h610m",
+        "model": "Prime H610M-K DDR4",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "motherboard",
+        "component_id": "msi_b560",
+        "model": "B560-A PRO",
+        "build": {
+          "cpu": "i5_11400",
+          "motherboard": "msi_b560",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 544
+      },
+      {
+        "category": "motherboard",
+        "component_id": "asus_b550m",
+        "model": "Prime B550M-A",
+        "build": {
+          "cpu": "ryzen_5_5600",
+          "motherboard": "asus_b550m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 489
+      },
+      {
+        "category": "motherboard",
+        "component_id": "gigabyte_b760m",
+        "model": "B760M DS3H DDR4",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "gigabyte_b760m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 509
+      },
+      {
+        "category": "motherboard",
+        "component_id": "msi_b650",
+        "model": "B650 Gaming Plus WiFi",
+        "build": {
+          "cpu": "ryzen_5_7600",
+          "motherboard": "msi_b650",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 729
+      },
+      {
+        "category": "motherboard",
+        "component_id": "msi_b760_ddr5",
+        "model": "B760 Tomahawk DDR5",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "msi_b760_ddr5",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 659
+      },
+      {
+        "category": "motherboard",
+        "component_id": "asus_b650m_itx",
+        "model": "ROG Strix B650E-I ITX",
+        "build": {
+          "cpu": "ryzen_5_7600",
+          "motherboard": "asus_b650m_itx",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 749
+      },
+      {
+        "category": "motherboard",
+        "component_id": "asus_z790",
+        "model": "TUF Gaming Z790-Plus",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_z790",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 729
+      },
+      {
+        "category": "motherboard",
+        "component_id": "gigabyte_x670",
+        "model": "X670 AORUS Elite",
+        "build": {
+          "cpu": "ryzen_5_7600",
+          "motherboard": "gigabyte_x670",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 829
+      },
+      {
+        "category": "ram",
+        "component_id": "patriot_8_ddr4",
+        "model": "Signature 8GB DDR4 2666",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "ram",
+        "component_id": "kingston_16_ddr4",
+        "model": "Fury Beast 16GB DDR4 3200",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "kingston_16_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 485
+      },
+      {
+        "category": "ram",
+        "component_id": "kingston_16_ddr5",
+        "model": "Fury Beast 16GB DDR5 5600",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "msi_b760_ddr5",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 659
+      },
+      {
+        "category": "ram",
+        "component_id": "corsair_32_ddr4",
+        "model": "Vengeance LPX 32GB DDR4 3600",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "corsair_32_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 518
+      },
+      {
+        "category": "ram",
+        "component_id": "gskill_32_ddr5",
+        "model": "Ripjaws S5 32GB DDR5 6000",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "msi_b760_ddr5",
+          "ram": "gskill_32_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 695
+      },
+      {
+        "category": "ram",
+        "component_id": "teamgroup_128_ddr5",
+        "model": "T-Create 128GB DDR5 5600",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "msi_b760_ddr5",
+          "ram": "teamgroup_128_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 1007
+      },
+      {
+        "category": "gpu",
+        "component_id": "gt_1030",
+        "model": "GeForce GT 1030 2GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "gpu",
+        "component_id": "gtx_1650",
+        "model": "GeForce GTX 1650 4GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gtx_1650",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 522
+      },
+      {
+        "category": "gpu",
+        "component_id": "rx_6600",
+        "model": "Radeon RX 6600 8GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rx_6600",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 587
+      },
+      {
+        "category": "gpu",
+        "component_id": "rtx_3050",
+        "model": "GeForce RTX 3050 8GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rtx_3050",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 597
+      },
+      {
+        "category": "gpu",
+        "component_id": "rx_7600",
+        "model": "Radeon RX 7600 8GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rx_7600",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 637
+      },
+      {
+        "category": "gpu",
+        "component_id": "rtx_4060",
+        "model": "GeForce RTX 4060 8GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rtx_4060",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 677
+      },
+      {
+        "category": "gpu",
+        "component_id": "rtx_4070_super",
+        "model": "GeForce RTX 4070 Super 12GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rtx_4070_super",
+          "psu": "seasonic_750w"
+        },
+        "total_usd": 1069
+      },
+      {
+        "category": "gpu",
+        "component_id": "rx_7900_xt",
+        "model": "Radeon RX 7900 XT 20GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rx_7900_xt",
+          "psu": "corsair_650w"
+        },
+        "total_usd": 1112
+      },
+      {
+        "category": "gpu",
+        "component_id": "rtx_4070_ti_super",
+        "model": "GeForce RTX 4070 Ti Super 16GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rtx_4070_ti_super",
+          "psu": "seasonic_750w"
+        },
+        "total_usd": 1249
+      },
+      {
+        "category": "gpu",
+        "component_id": "rtx_4090",
+        "model": "GeForce RTX 4090 24GB",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "rtx_4090",
+          "psu": "seasonic_750w"
+        },
+        "total_usd": 2209
+      },
+      {
+        "category": "storage",
+        "component_id": "crucial_p3_500gb",
+        "model": "P3 500GB NVMe",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "storage",
+        "component_id": "seagate_2tb_hdd",
+        "model": "BarraCuda 2TB HDD",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "seagate_2tb_hdd",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 475
+      },
+      {
+        "category": "storage",
+        "component_id": "kingston_nv2_1tb",
+        "model": "NV2 1TB NVMe",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "kingston_nv2_1tb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 478
+      },
+      {
+        "category": "storage",
+        "component_id": "wd_blue_1tb_sata",
+        "model": "Blue 1TB SATA SSD",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "wd_blue_1tb_sata",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 485
+      },
+      {
+        "category": "storage",
+        "component_id": "samsung_980_2tb",
+        "model": "980 Pro 2TB NVMe",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "samsung_980_2tb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 565
+      },
+      {
+        "category": "psu",
+        "component_id": "gigabyte_450w",
+        "model": "P450B 80+ Bronze",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "psu",
+        "component_id": "evga_500w",
+        "model": "500 W1 80+ White",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "evga_500w"
+        },
+        "total_usd": 470
+      },
+      {
+        "category": "psu",
+        "component_id": "corsair_650w",
+        "model": "CV650 80+ Bronze",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "corsair_650w"
+        },
+        "total_usd": 497
+      },
+      {
+        "category": "psu",
+        "component_id": "seasonic_750w",
+        "model": "Focus GX 750 80+ Gold",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "seasonic_750w"
+        },
+        "total_usd": 544
+      },
+      {
+        "category": "psu",
+        "component_id": "corsair_sf750",
+        "model": "SF750 80+ Platinum",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "lian_li_o11",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "corsair_sf750"
+        },
+        "total_usd": 642
+      },
+      {
+        "category": "psu",
+        "component_id": "thermaltake_850w",
+        "model": "Toughpower GF3 850W",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "thermaltake_850w"
+        },
+        "total_usd": 557
+      },
+      {
+        "category": "case",
+        "component_id": "cooler_master_q300l",
+        "model": "MasterBox Q300L",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "case",
+        "component_id": "compact_itx",
+        "model": "Compact ITX",
+        "build": {
+          "cpu": "ryzen_5_7600",
+          "motherboard": "asus_b650m_itx",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "compact_itx",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "corsair_sf750"
+        },
+        "total_usd": 872
+      },
+      {
+        "category": "case",
+        "component_id": "nzxt_h5_flow",
+        "model": "H5 Flow",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "nzxt_h5_flow",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 502
+      },
+      {
+        "category": "case",
+        "component_id": "lian_li_o11",
+        "model": "O11 Dynamic Mini",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "lian_li_o11",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 552
+      },
+      {
+        "category": "case",
+        "component_id": "fractal_ridge_itx",
+        "model": "Ridge ITX",
+        "build": {
+          "cpu": "ryzen_5_7600",
+          "motherboard": "asus_b650m_itx",
+          "ram": "kingston_16_ddr5",
+          "storage": "crucial_p3_500gb",
+          "case": "fractal_ridge_itx",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "corsair_sf750"
+        },
+        "total_usd": 934
+      },
+      {
+        "category": "cooler",
+        "component_id": "stock_am4_am5",
+        "model": "Wraith Stock Cooler",
+        "build": {
+          "cpu": "ryzen_5_5600",
+          "motherboard": "asrock_a520m",
+          "ram": "patriot_8_ddr4",
+          "storage": "seagate_2tb_hdd",
+          "case": "cooler_master_q300l",
+          "cooler": "stock_am4_am5",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 455
+      },
+      {
+        "category": "cooler",
+        "component_id": "deepcool_ak400",
+        "model": "AK400",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "deepcool_ak400",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 462
+      },
+      {
+        "category": "cooler",
+        "component_id": "hyper_212",
+        "model": "Hyper 212 Black",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "hyper_212",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 472
+      },
+      {
+        "category": "cooler",
+        "component_id": "noctua_u12s",
+        "model": "NH-U12S",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "noctua_u12s",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 507
+      },
+      {
+        "category": "cooler",
+        "component_id": "arctic_lf2_240",
+        "model": "Liquid Freezer II 240",
+        "build": {
+          "cpu": "i3_12100f",
+          "motherboard": "asus_h610m",
+          "ram": "patriot_8_ddr4",
+          "storage": "crucial_p3_500gb",
+          "case": "cooler_master_q300l",
+          "cooler": "arctic_lf2_240",
+          "gpu": "gt_1030",
+          "psu": "gigabyte_450w"
+        },
+        "total_usd": 522
+      }
+    ]
+  },
+  "captures": {
+    "captured_at": "2026-12-20T18:13:58.139016-03:00",
+    "viewport": {
+      "width": 1440,
+      "height": 1100
+    },
+    "device_scale_factor": 1.5,
+    "profile": "Gaming",
+    "min_budget_usd": 900,
+    "max_budget_usd": 1500,
+    "build": {
+      "cpu": "ryzen_7_7700",
+      "motherboard": "msi_b650",
+      "ram": "kingston_16_ddr5",
+      "gpu": "rtx_4060",
+      "storage": "kingston_nv2_1tb",
+      "psu": "corsair_650w",
+      "case": "nzxt_h5_flow",
+      "cooler": "hyper_212"
+    },
+    "turing_input": "AM5#AM5",
+    "turing_frame": 4,
+    "images": [
+      "configurador-basico.png",
+      "resumen-configuracion.png",
+      "turing-cinta-3d.png"
+    ]
+  }
+}

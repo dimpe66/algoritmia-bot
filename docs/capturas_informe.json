@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-12-20T18:13:58.139016-03:00",
+  "viewport": {
+    "width": 1440,
+    "height": 1100
+  },
+  "device_scale_factor": 1.5,
+  "profile": "Gaming",
+  "min_budget_usd": 900,
+  "max_budget_usd": 1500,
+  "build": {
+    "cpu": "ryzen_7_7700",
+    "motherboard": "msi_b650",
+    "ram": "kingston_16_ddr5",
+    "gpu": "rtx_4060",
+    "storage": "kingston_nv2_1tb",
+    "psu": "corsair_650w",
+    "case": "nzxt_h5_flow",
+    "cooler": "hyper_212"
+  },
+  "turing_input": "AM5#AM5",
+  "turing_frame": 4,
+  "images": [
+    "configurador-basico.png",
+    "resumen-configuracion.png",
+    "turing-cinta-3d.png"
+  ]
+}

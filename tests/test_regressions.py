@@ -20,7 +20,7 @@ def test_empty_required_category_never_produces_a_partial_recommendation(categor
     subject.reindex()
     selection, message = subject.recommend_build('Gaming', 1500)
     assert selection == {}
-    assert 'catalogo' in message
+    assert 'catálogo' in message
     assert subject.search_configurations(subject.components, 1500)['completas'] == 0
 
 
@@ -65,7 +65,7 @@ def test_feasible_negative_objective_is_still_a_recommendation(monkeypatch):
 def test_turing_rejects_reserved_symbols_and_extra_separators(word):
     accepted, trace = SocketTuringMachine().run(word)
     assert not accepted
-    assert 'invalida' in trace[0]
+    assert 'inválida' in trace[0]
 
 
 def test_real_prolog_returns_multiple_solutions_and_false(tmp_path):

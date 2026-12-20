@@ -1,6 +1,6 @@
 # Sistema experto para configurar PCs
 
-Trabajo final de Algorítmica y Lógica Computacional. Ayuda a elegir una PC compatible, evalúa su adecuación al uso y controla el presupuesto. Incluye bot por intenciones, motor Prolog, búsqueda con poda y modelos formales ejecutables.
+Trabajo final de Algorítmica y Lógica Computacional. Ayuda a elegir una PC compatible, evalúa su adecuación al uso y controla el presupuesto. Incluye asistencia gráfica paso a paso, motor Prolog, búsqueda con poda y modelos formales ejecutables.
 
 ## Iniciar
 
@@ -26,7 +26,23 @@ Se puede cambiar de modo sin perder selecciones ni reiniciar la escena. El modo 
 
 La interfaz usa una paleta oscura unificada, independiente del tema del sistema: fondos carbón, superficies pizarra, texto claro y acentos lima. Los colores semánticos distinguen compatibilidad, advertencias y errores. La paleta y el tema nativo de Gradio se centralizan en `src/theme.py`.
 
+El panel de contexto permite elegir el uso en un diálogo con actividades e iconos de programas de ejemplo, y definir el rango en **USD**. Las tarjetas del modo básico destacan el precio y explican la adecuación al perfil. Los indicadores distinguen rendimiento orientativo, capacidad, expansión y margen eléctrico/térmico; no son benchmarks ni una garantía sobre un programa concreto. Las referencias de los perfiles están en [perfiles de uso](docs/perfiles_de_uso.md).
+
+El mínimo debe ser menor o igual al máximo cuando este es positivo; **máximo 0** conserva el modo sin tope. Un rango inválido se marca en ambos campos y bloquea el armado automático y la generación del resumen, conservando las piezas elegidas. La validación se aplica también en el servidor y al generar el PDF.
+
+Si se supera el máximo, se ofrecen reemplazos más económicos y compatibles con la selección actual, indicando ahorro y posibles pérdidas de adecuación. Solo se aplican al elegirlos. El armado automático abre una confirmación en ambos modos; cancelar o no encontrar una solución conserva las elecciones previas.
+
+Al completar los ocho pasos, **Revisar mi PC** abre el resumen del armado con precios, total, compatibilidad y advertencias. Desde ahí se descarga un PDF de esa selección, con atributos y diagnóstico. El reporte es una instantánea: posteriores cambios no sobrescriben el PDF anterior. Se genera con ReportLab, sin requerir un navegador instalado en el servidor.
+
+La asistencia está integrada en el configurador: opciones compatibles, explicaciones de cada pieza, diagnóstico y recomendaciones de ahorro. Prolog y Teoría funcional siguen disponibles.
+
+El encabezado del panel guiado muestra la categoría actual y ocho puntos conectados para navegar libremente entre etapas; las categorías con una pieza elegida se marcan como completas. **Quitar la pieza** aparece en la categoría seleccionada. **Cambiar Intel / AMD** se ofrece únicamente en CPU cuando hay componentes elegidos; requiere confirmar un reinicio completo de las ocho piezas y vuelve a CPU con costo cero. Así tampoco quedan restricciones heredadas del gabinete, almacenamiento, GPU o fuente. **Reiniciar armado** está dentro de «Opciones del armado», al pie del panel guiado, y entre las acciones del modo experto. Ambas acciones requieren confirmación; cancelar conserva la selección. El perfil y los límites de presupuesto se mantienen.
+
+La cobertura del catálogo se verifica con `python scripts/check_catalog.py`: cada uno de los 57 componentes, incluidos los 10 CPUs, debe tener al menos un armado completo compatible. Se comprueba también con SWI-Prolog y se guarda un armado testigo por pieza en [cobertura del catálogo](docs/catalog_coverage.json). Esta comprobación no impone presupuesto ni exige adecuación a un uso particular; los costos de los testigos no se presentan como mínimos.
+
 Three.js r160.1 está incluido en `web/vendor`, con su licencia MIT. La demo 3D funciona sin descargar recursos de terceros. Requiere WebGL; si no está disponible se informa y siguen funcionando los selectores y el modo experto. Respeta `prefers-reduced-motion` y pausa el render al ocultarse.
+
+La vista incluye **Expandir/Contraer**, giro, zoom y centrado. El encendido alterna LEDs, iluminación interior y giro de los ventiladores; apagada, la PC mantiene apagadas las luces y detiene los ventiladores. Los controles usan SVG. Al pulsar una pieza se abre una tarjeta con su modelo; **Abrir selección** navega a esa categoría sin cambiar los componentes. La tarjeta se cierra al pulsar fuera, usar su botón de cierre o presionar Escape.
 
 ## Prolog y respaldo
 
@@ -54,6 +70,8 @@ Con ocho categorías fijas y n opciones, la enumeración es O(n⁸), bajo costo 
 
 El autómata modela secuencias del proceso y se simula aparte de la navegación. La MT compara cadenas del lenguaje `{w#w}` con cinta, cabezal y transición explícita. Para un catálogo finito de sockets alcanzaría un autómata finito: la MT es didáctica. Su corte de 10.000 pasos se informa; no es una prueba de rechazo matemático.
 
+La simulación de Turing incluye una **cinta 3D** con el mismo tema oscuro del configurador. Reproduce las escrituras y los desplazamientos reales, muestra estado y transición, y permite pausar, avanzar o retroceder, cambiar velocidad y elegir cualquier paso de la línea de tiempo. La traza textual queda disponible en un desplegable. Ambas vistas provienen de una única ejecución en Python; la escena no vuelve a implementar las reglas. Las celdas se reutilizan para mostrar una ventana de la cinta, incluso con ejecuciones largas. Respeta movimiento reducido y conserva el canvas entre simulaciones.
+
 ## Verificación
 
 ```powershell
@@ -75,6 +93,8 @@ Prueba visual reproducible, con la app iniciada en el puerto 7861:
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m playwright install chromium
 .\.venv\Scripts\python.exe scripts/check_ui.py
+.\.venv\Scripts\python.exe scripts/check_turing_ui.py
+.\.venv\Scripts\python.exe scripts/check_scene_ux.py
 ```
 
 Se puede elegir otra URL con `APP_URL`. Verifica WebGL, selección y navegación, despiece, zoom, escena persistente al cambiar de modo, armado completo, encendido, consultas Prolog con y sin soluciones, móvil y movimiento reducido. Guarda capturas en `.artifacts/`.
@@ -86,11 +106,19 @@ Se puede elegir otra URL con `APP_URL`. Verifica WebGL, selección y navegación
 - [Fuente Markdown](docs/informe_final.md).
 - Diagramas SVG, tabla de transiciones y datos medidos en `docs/`.
 
-Regenerar (requiere dependencias de desarrollo; `--pdf` usa Chromium):
+Regenerar con evidencia actual (requiere dependencias de desarrollo, SWI-Prolog y la app en ejecución; `--pdf` usa Chromium):
 
 ```powershell
+$env:RUN_SLOW_TESTS="1"
+.\.venv\Scripts\python.exe -m pytest -q -rs --junitxml=docs/resultados_pruebas.xml
+.\.venv\Scripts\python.exe scripts/check_catalog.py
+.\.venv\Scripts\python.exe scripts/capture_report.py
 .\.venv\Scripts\python.exe scripts/generate_report.py --pdf
 ```
+
+El informe técnico contiene portada institucional, Times New Roman, índice paginado, desarrollo, figuras, conclusión, referencias y anexos de reproducibilidad. Los integrantes y el año de cursada se mantienen en `docs/report_metadata.json` (Facundo Nahuel Alonso y Bautista D’Imperio; cursada 2025). El índice se comprueba contra las páginas reales del PDF. El generador consulta SWI-Prolog en un archivo de hechos temporal y regenera las mediciones; exige una suite completa sin fallos ni omisiones. El HTML incorpora el logo y las capturas y se abre sin conexión.
+
+Las capturas de la aplicación y el logo de la portada se conservan en `docs/assets/`. `scripts/capture_report.py` actualiza las figuras a través de la interfaz y registra sus parámetros en `docs/capturas_informe.json`; usa el puerto 7860 por defecto y permite cambiar la URL mediante `APP_URL`. Los módulos `scripts/report_content.py`, `scripts/report_template.py` y `scripts/report_figures.py` separan contenido, maquetación y diagramas. `docs/verificacion_informe.json` resume el entorno y los resultados actuales, y `docs/indice_paginas.json` conserva la paginación verificada. El informe no incorpora el historial de trabajo de `docs/validacion.txt` ni notas para la defensa.
 
 ## Estructura
 
@@ -99,11 +127,18 @@ app.py                       Interfaz Gradio y eventos
 src/expert_engine.py         Validación, perfiles, búsqueda y editor
 src/prolog_bridge.py         Exportación y consultas SWI-Prolog/PySwip
 src/formal_models.py         Autómata, MT y experimento
+src/turing_ui.py             Ejecución estructurada y puente a la cinta 3D
 src/guided_ui.py             Presentación del guiado y estado de la escena
 src/theme.py                 Paleta oscura y tema de controles nativos
+src/building_ux.py           Perfiles, tarjetas y sugerencias de ahorro
+src/build_report.py          Resumen y PDF de una configuración concreta
 web/builder.html             Estudio 3D y controles accesibles
+web/turing.html              Vista y controles de la máquina de Turing
+web/turing_scene.js          Animación de cinta, cabezal y reproducción
 web/scene.js                 Geometrías, cámara, animaciones y sincronización
 web/vendor/                 Three.js y licencia
+web/building.css             Estilos de tarjetas, diálogos y selectores
+web/icons/                   Iconos locales de programas y licencia
 data/components.json         Catálogo editable
 prolog/knowledge_base.pl     Reglas declarativas
 prolog/generated_facts.pl    Hechos derivados del catálogo
@@ -112,4 +147,4 @@ scripts/                    Informe reproducible y prueba visual
 docs/                       Informe, diagramas, mediciones y validación
 ```
 
-Los precios y puntajes son orientativos. Las reglas cubren una parte de la compatibilidad real: no certifican BIOS, todos los conectores ni encastres exactos. El bot reconoce un conjunto acotado de intenciones. El prototipo está preparado para una demo local, con un catálogo compartido y sin control de acceso.
+Los precios y puntajes son orientativos. Las reglas cubren una parte de la compatibilidad real: no certifican BIOS, todos los conectores ni encastres exactos. El prototipo está preparado para una demo local, con un catálogo compartido y sin control de acceso.

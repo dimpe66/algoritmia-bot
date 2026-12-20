@@ -1,4 +1,4 @@
-% Hechos generados automaticamente desde data/components.json
+% Hechos generados automáticamente desde data/components.json
 
 cpu('i3_12100f', 'Intel', 'Core i3-12100F', 'LGA1700', 4, 8, 58, 82, 95).
 cpu('i5_11400', 'Intel', 'Core i5-11400', 'LGA1200', 6, 12, 65, 96, 120).

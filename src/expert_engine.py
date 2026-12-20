@@ -42,62 +42,82 @@ USE_PROFILES = {
 }
 
 
+def profile_label(use_case: str) -> str:
+    """Etiqueta visible; conserva los identificadores de los perfiles existentes."""
+    return {"Edicion de video":"Edición de video", "Programacion":"Programación", "Simulacion":"Simulación"}.get(use_case, use_case)
+
+
+def budget_range_error(min_budget, max_budget) -> str:
+    """Un máximo de cero conserva el significado existente de presupuesto sin tope."""
+    try:
+        low, high = float(min_budget or 0), float(max_budget or 0)
+    except (TypeError, ValueError):
+        return 'Ingresá importes de presupuesto válidos.'
+    if not math.isfinite(low) or not math.isfinite(high):
+        return 'Ingresá importes de presupuesto válidos.'
+    if low < 0 or high < 0:
+        return 'Los importes del presupuesto no pueden ser negativos.'
+    if high > 0 and low > high:
+        return 'El presupuesto mínimo no puede ser mayor que el máximo.'
+    return ''
+
+
 # Esquema de cada categoria: (campo, tipo, etiqueta, ayuda).
 # Es la unica fuente de verdad sobre que campos tiene un componente: la valida el
 # motor, y la interfaz arma el formulario a partir de ella.
 COMPONENT_SCHEMA: dict[str, list[tuple[str, str, str, str]]] = {
     "cpu": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", "AMD, Intel..."),
         ("model", "texto", "Modelo", "Nombre comercial completo"),
-        ("price", "entero", "Precio (USD)", "Precio en dolares"),
+        ("price", "entero", "Precio (USD)", "Precio en dólares"),
         ("socket", "texto", "Socket", "Tiene que coincidir con el de la motherboard: AM4, AM5, LGA1700, LGA1200"),
-        ("cores", "entero", "Nucleos", ""),
+        ("cores", "entero", "Núcleos", ""),
         ("threads", "entero", "Hilos", ""),
         ("tdp", "entero", "TDP (W)", "Consumo: define la fuente y el cooler necesarios"),
         ("score", "entero", "Score general", "Rendimiento relativo, para el ranking"),
         ("gaming_score", "entero", "Score gaming", ""),
-        ("productivity_score", "entero", "Score productividad", "Es el que se usa para evaluar adecuacion"),
-        ("integrated_gpu", "booleano", "GPU integrada", "si / no"),
+        ("productivity_score", "entero", "Score productividad", "Es el que se usa para evaluar adecuación"),
+        ("integrated_gpu", "booleano", "GPU integrada", "sí / no"),
     ],
     "motherboard": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", ""),
         ("model", "texto", "Modelo", ""),
         ("price", "entero", "Precio (USD)", ""),
         ("socket", "texto", "Socket", "Tiene que coincidir con el del CPU"),
         ("ram_type", "texto", "Tipo de RAM", "DDR4 o DDR5"),
-        ("max_ram_gb", "entero", "RAM maxima (GB)", "Tope de capacidad que acepta"),
+        ("max_ram_gb", "entero", "RAM máxima (GB)", "Tope de capacidad que acepta"),
         ("form_factor", "texto", "Formato", "ATX, mATX o ITX: lo tiene que aceptar el gabinete"),
         ("pcie", "texto", "PCIe", "3.0, 4.0, 5.0"),
         ("m2_slots", "entero", "Slots M.2", ""),
         ("storage_interfaces", "lista", "Interfaces de disco", "Separadas por coma: NVMe, SATA"),
     ],
     "ram": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", ""),
         ("model", "texto", "Modelo", ""),
         ("price", "entero", "Precio (USD)", ""),
         ("ram_type", "texto", "Tipo", "DDR4 o DDR5: lo impone la motherboard"),
-        ("capacity_gb", "entero", "Capacidad (GB)", "No puede superar el maximo de la motherboard"),
+        ("capacity_gb", "entero", "Capacidad (GB)", "No puede superar el máximo de la motherboard"),
         ("speed_mhz", "entero", "Velocidad (MHz)", ""),
-        ("modules", "entero", "Modulos", "Cantidad de barras del kit"),
+        ("modules", "entero", "Módulos", "Cantidad de barras del kit"),
         ("score", "entero", "Score", ""),
     ],
     "gpu": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", ""),
         ("model", "texto", "Modelo", ""),
         ("price", "entero", "Precio (USD)", ""),
         ("vram_gb", "entero", "VRAM (GB)", ""),
-        ("score", "entero", "Score", "Se compara contra el minimo del uso elegido"),
-        ("tdp", "entero", "Consumo (W)", "Suma al calculo de la fuente"),
+        ("score", "entero", "Score", "Se compara contra el mínimo del uso elegido"),
+        ("tdp", "entero", "Consumo (W)", "Suma al cálculo de la fuente"),
         ("length_mm", "entero", "Largo (mm)", "Tiene que entrar en el gabinete"),
         ("pcie", "texto", "PCIe", "3.0, 4.0, 5.0"),
         ("power_connector", "texto", "Conector", "La fuente lo tiene que ofrecer: none, 6pin, 8pin, 12vhpwr"),
     ],
     "storage": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", ""),
         ("model", "texto", "Modelo", ""),
         ("price", "entero", "Precio (USD)", ""),
@@ -107,32 +127,32 @@ COMPONENT_SCHEMA: dict[str, list[tuple[str, str, str, str]]] = {
         ("speed_score", "entero", "Score de velocidad", ""),
     ],
     "psu": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", ""),
         ("model", "texto", "Modelo", ""),
         ("price", "entero", "Precio (USD)", ""),
-        ("wattage", "entero", "Potencia (W)", "Se compara contra el consumo de CPU mas GPU, con 20% de margen"),
-        ("certification", "texto", "Certificacion", "80+ Bronze, Gold..."),
+        ("wattage", "entero", "Potencia (W)", "Se compara contra el consumo de CPU más GPU, con 20% de margen"),
+        ("certification", "texto", "Certificación", "80+ Bronze, Gold..."),
         ("form_factor", "texto", "Formato", "ATX o SFX: lo tiene que aceptar el gabinete"),
         ("gpu_connectors", "lista", "Conectores", "Separados por coma: none, 6pin, 8pin, 12vhpwr"),
     ],
     "case": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", ""),
         ("model", "texto", "Modelo", ""),
         ("price", "entero", "Precio (USD)", ""),
         ("supported_motherboards", "lista", "Formatos que acepta", "Separados por coma: ATX, mATX, ITX"),
-        ("max_gpu_length_mm", "entero", "Largo max de GPU (mm)", ""),
-        ("max_cooler_height_mm", "entero", "Altura max de cooler (mm)", ""),
+        ("max_gpu_length_mm", "entero", "Largo máx. de GPU (mm)", ""),
+        ("max_cooler_height_mm", "entero", "Altura máx. de cooler (mm)", ""),
         ("psu_form_factors", "lista", "Fuentes que acepta", "Separados por coma: ATX, SFX"),
     ],
     "cooler": [
-        ("id", "texto", "ID", "Identificador unico: minusculas, numeros y guion bajo"),
+        ("id", "texto", "ID", "Identificador único: minúsculas, números y guion bajo"),
         ("brand", "texto", "Marca", ""),
         ("model", "texto", "Modelo", ""),
         ("price", "entero", "Precio (USD)", ""),
         ("supported_sockets", "lista", "Sockets", "Separados por coma: AM4, AM5, LGA1700, LGA1200"),
-        ("max_tdp", "entero", "TDP maximo (W)", "Tiene que llegar al TDP del CPU"),
+        ("max_tdp", "entero", "TDP máximo (W)", "Tiene que llegar al TDP del CPU"),
         ("height_mm", "entero", "Altura (mm)", "Tiene que entrar en el gabinete"),
     ],
 }
@@ -164,7 +184,7 @@ class ExpertEngine:
 
         A partir de ese momento las reglas de compatibilidad las decide Prolog;
         el motor Python queda como respaldo para cuando SWI-Prolog no esta
-        instalado y para la busqueda exhaustiva, donde una consulta por regla
+        instalado y para la búsqueda exhaustiva, donde una consulta por regla
         seria demasiado lenta.
         """
         self.bridge = bridge
@@ -179,14 +199,14 @@ class ExpertEngine:
 
     @staticmethod
     def _atom(component_id: str | None) -> str:
-        """Un id de componente como atomo Prolog; `none` si no hay seleccion."""
+        """Un id de componente como átomo Prolog; `none` si no hay selección."""
         escaped = str(component_id).replace("\\", "\\\\").replace("'", "\\'")
         return f"'{escaped}'" if component_id else "none"
 
     def _decide(self, python_ok: bool, goal: str, use_prolog: bool) -> bool:
         """Resuelve una regla, con Prolog si esta disponible.
 
-        Si la consulta falla en tiempo de ejecucion se usa el veredicto de Python
+        Si la consulta falla en tiempo de ejecución se usa el veredicto de Python
         en lugar de romper la interfaz. Que ambos coincidan lo garantiza
         tests/test_prolog_parity.py.
         """
@@ -267,14 +287,14 @@ class ExpertEngine:
         focus: str | None = None,
         use_prolog: bool = True,
     ) -> list[Check]:
-        """Valida los pares de componentes ya seleccionados.
+        """Válida los pares de componentes ya seleccionados.
 
         Cada regla lleva su meta Prolog equivalente: si el bridge esta conectado,
         el veredicto lo da `prolog/knowledge_base.pl` y no este archivo.
 
-        Si `focus` es una categoria, solo se aplican las reglas que la involucran.
+        Si `focus` es una categoría, solo se aplican las reglas que la involucran.
         Sirve para filtrar opciones sin que una incompatibilidad ajena (por ejemplo
-        CPU/motherboard) deje sin opciones a todas las demas categorias.
+        CPU/motherboard) deje sin opciones a todas las demas categorías.
         """
         selected = self.selected_components(selection)
         checks: list[Check] = []
@@ -353,8 +373,8 @@ class ExpertEngine:
         return Check(ok, f"{prefix}: {detail}", "compatibilidad", categories, goal)
 
     def _adequacy_check(self, ok: bool, detail: str) -> Check:
-        """La adecuacion no es compatibilidad: un componente puede funcionar
-        perfectamente y aun asi no ser el indicado para el uso elegido."""
+        """La adecuación no es compatibilidad: un componente puede funcionar
+        perfectamente y aun así no ser el indicado para el uso elegido."""
         prefix = "Adecuado" if ok else "Poco adecuado"
         return Check(ok, f"{prefix}: {detail}", "adecuacion", (), "")
 
@@ -374,15 +394,18 @@ class ExpertEngine:
         return math.ceil((cpu_tdp + gpu_tdp + 80) * 1.2)
 
     def budget_status(self, selection: dict[str, str | None], min_budget: int, max_budget: int) -> str:
+        error = budget_range_error(min_budget, max_budget)
+        if error:
+            return error
         total = self.total_cost(selection)
         if max_budget <= 0:
-            return f"Costo actual: ${total}. Defini un presupuesto maximo para evaluarlo."
+            return f"Costo actual: ${total}. Definí un presupuesto máximo para evaluarlo."
         if total > max_budget:
             return f"Excede el presupuesto: ${total} / ${max_budget}."
         if min_budget and total < min_budget:
             return f"Muy por debajo del rango esperado: ${total} / ${min_budget}-${max_budget}."
         if total >= max_budget * 0.9:
-            return f"Cerca del limite: ${total} / ${max_budget}."
+            return f"Cerca del límite: ${total} / ${max_budget}."
         return f"Dentro del presupuesto: ${total} / ${max_budget}."
 
     def adequacy(self, selection: dict[str, str | None], use_case: str) -> list[Check]:
@@ -396,23 +419,23 @@ class ExpertEngine:
 
         if cpu:
             score = cpu.get("productivity_score", cpu.get("score", 0))
-            checks.append(self._adequacy_check(score >= profile["cpu"], f'CPU {cpu["model"]}: score {score}; recomendado para {use_case}: {profile["cpu"]}+.'))
+            checks.append(self._adequacy_check(score >= profile["cpu"], f'CPU {cpu["model"]}: score {score}; recomendado para {profile_label(use_case)}: {profile["cpu"]}+.'))
         if ram:
-            checks.append(self._adequacy_check(ram["capacity_gb"] >= profile["ram"], f'RAM {ram["capacity_gb"]} GB; recomendado para {use_case}: {profile["ram"]} GB o mas.'))
+            checks.append(self._adequacy_check(ram["capacity_gb"] >= profile["ram"], f'RAM {ram["capacity_gb"]} GB; recomendado para {profile_label(use_case)}: {profile["ram"]} GB o más.'))
         if storage:
-            checks.append(self._adequacy_check(storage["capacity_gb"] >= profile["storage"], f'Storage {storage["capacity_gb"]} GB; recomendado para {use_case}: {profile["storage"]} GB o mas.'))
+            checks.append(self._adequacy_check(storage["capacity_gb"] >= profile["storage"], f'Storage {storage["capacity_gb"]} GB; recomendado para {profile_label(use_case)}: {profile["storage"]} GB o más.'))
         if profile["gpu"] > 0:
             if gpu:
-                checks.append(self._adequacy_check(gpu["score"] >= profile["gpu"], f'GPU {gpu["model"]}: score {gpu["score"]}; recomendado para {use_case}: {profile["gpu"]}+.'))
+                checks.append(self._adequacy_check(gpu["score"] >= profile["gpu"], f'GPU {gpu["model"]}: score {gpu["score"]}; recomendado para {profile_label(use_case)}: {profile["gpu"]}+.'))
             else:
-                checks.append(self._adequacy_check(False, f'para {use_case} conviene seleccionar una GPU dedicada.'))
+                checks.append(self._adequacy_check(False, f'para {profile_label(use_case)} conviene seleccionar una GPU dedicada.'))
         return checks
 
     def adequacy_penalty(self, selection: dict[str, str | None], use_case: str) -> int:
-        """Penalizacion por adecuacion, sin construir los mensajes de texto.
+        """Penalización por adecuación, sin construir los mensajes de texto.
 
         Da lo mismo que contar los checks fallidos de `adequacy`, pero se usa
-        dentro de la busqueda: con millones de hojas, formatear un f-string por
+        dentro de la búsqueda: con millones de hojas, formatear un f-string por
         componente domina el tiempo total. La equivalencia esta testeada.
         """
         profile = USE_PROFILES.get(use_case, USE_PROFILES["Uso general"])
@@ -444,16 +467,16 @@ class ExpertEngine:
         if selection.get("motherboard") and "ram" in missing:
             return "RAM", "La RAM debe coincidir con el tipo DDR de la motherboard."
         if "storage" in missing:
-            return "Storage", "Permite completar una configuracion usable y se valida contra las interfaces de la motherboard."
+            return "Storage", "Permite completar una configuración usable y se válida contra las interfaces de la motherboard."
         if "gpu" in missing:
-            return "GPU", "Define gran parte del rendimiento grafico y afecta fuente y gabinete."
+            return "GPU", "Define gran parte del rendimiento gráfico y afecta fuente y gabinete."
         if selection.get("gpu") and "psu" in missing:
             return "Fuente", "La potencia y conectores dependen sobre todo de CPU y GPU."
         if "case" in missing:
             return "Gabinete", "Debe aceptar formato de motherboard, largo de GPU, altura del cooler y formato de fuente."
         if "cooler" in missing:
             return "Cooler", "Debe soportar el socket y TDP del CPU, y entrar en el gabinete."
-        return "Validacion", "La configuracion ya tiene todos los componentes principales."
+        return "Validación", "La configuración ya tiene todos los componentes principales."
 
     def compatible_options(self, category: str, selection: dict[str, str | None]) -> list[dict[str, Any]]:
         options = []
@@ -479,7 +502,7 @@ class ExpertEngine:
         )
 
     def objective(self, selection: dict[str, str | None], use_case: str) -> float:
-        """Objetivo comun a recomendacion, referencia y experimento."""
+        """Objetivo común a recomendación, referencia y experimento."""
         return self.score_config(selection, use_case) - self.adequacy_penalty(selection, use_case)
 
     def search_configurations(
@@ -490,10 +513,10 @@ class ExpertEngine:
     ) -> dict[str, int]:
         """Backtracking sobre el espacio de configuraciones, con poda.
 
-        Recorre las categorias en SEARCH_ORDER y descarta una rama entera apenas
-        la seleccion parcial viola una regla o no puede entrar en el presupuesto
-        ni eligiendo lo mas barato en lo que falta. `on_complete` se llama con
-        cada configuracion completa, compatible y dentro del presupuesto.
+        Recorre las categorías en SEARCH_ORDER y descarta una rama entera apenas
+        la selección parcial viola una regla o no puede entrar en el presupuesto
+        ni eligiendo lo más barato en lo que falta. `on_complete` se llama con
+        cada configuración completa, compatible y dentro del presupuesto.
 
         Devuelve las metricas que alimentan el experimento de complejidad.
         """
@@ -536,14 +559,14 @@ class ExpertEngine:
         return stats
 
     def recommend_build(self, use_case: str, max_budget: int) -> tuple[dict[str, str | None], str]:
-        """Mejor configuracion posible dentro del presupuesto.
+        """Mejor configuración posible dentro del presupuesto.
 
-        Usa la busqueda con poda. La version que enumera todo el espacio esta en
+        Usa la búsqueda con poda. La versión que enumera todo el espacio esta en
         `brute_force_build`, y las dos se comparan en el experimento de complejidad.
         """
         empty = [CATEGORY_LABELS[c] for c in CATEGORIES if not self.components.get(c)]
         if empty:
-            return {}, "No encontre una configuracion: faltan componentes en el catalogo de " + ", ".join(empty) + "."
+            return {}, "No encontré una configuración: faltan componentes en el catálogo de " + ", ".join(empty) + "."
         best: dict[str, Any] = {"selection": {}, "score": -math.inf}
 
         def evaluate(selection: dict[str, str | None], _cost: int) -> None:
@@ -557,17 +580,17 @@ class ExpertEngine:
 
         if not best["selection"]:
             return {}, (
-                f"No encontre una configuracion completa dentro de ${max_budget}. "
+                f"No encontré una configuración completa dentro de ${max_budget}. "
                 f"Se exploraron {stats['nodos']:,} nodos y se podaron {podados:,} ramas."
             )
         return best["selection"], (
-            f"Recomendacion generada: {stats['completas']:,} configuraciones validas, "
+            f"Recomendación generada: {stats['completas']:,} configuraciones válidas, "
             f"{stats['nodos']:,} nodos explorados y {podados:,} ramas podadas "
             f"({stats['podados_reglas']:,} por reglas, {stats['podados_presupuesto']:,} por presupuesto)."
         )
 
     def brute_force_build(self, use_case: str, max_budget: int) -> tuple[dict[str, str | None], int]:
-        """Misma busqueda, enumerando el producto cartesiano completo.
+        """Misma búsqueda, enumerando el producto cartesiano completo.
 
         Existe para el experimento de complejidad: es la referencia contra la que
         se mide cuanto ahorra la poda. No la usa la interfaz.
@@ -591,7 +614,7 @@ class ExpertEngine:
         return best_selection, evaluated
 
     def summary(self, selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int) -> str:
-        lines = [f"Uso: {use_case}", self.budget_status(selection, min_budget, max_budget), ""]
+        lines = [f"Uso: {profile_label(use_case)}", self.budget_status(selection, min_budget, max_budget), ""]
         for category in CATEGORIES:
             item = self.by_id(category, selection.get(category))
             lines.append(f"{CATEGORY_LABELS[category]}: {item['model'] if item else 'Sin seleccionar'}")
@@ -600,37 +623,15 @@ class ExpertEngine:
         if checks:
             lines.extend(check.message for check in checks)
         else:
-            lines.append("Todavia no hay pares suficientes para validar compatibilidad.")
+            lines.append("Todavía no hay pares suficientes para validar compatibilidad.")
         lines.append("")
         lines.extend(check.message for check in self.adequacy(selection, use_case))
         next_name, reason = self.next_step(selection)
         lines.append("")
-        lines.append(f"Proximo paso recomendado: {next_name}. {reason}")
+        lines.append(f"Próximo paso recomendado: {next_name}. {reason}")
         if not self.missing_categories(selection):
-            lines.append("Configuracion completa y compatible." if self.is_compatible(selection) else "Configuracion completa, pero con incompatibilidades.")
+            lines.append("Configuración completa y compatible." if self.is_compatible(selection) else "Configuración completa, pero con incompatibilidades.")
         return "\n".join(lines)
-
-    def assistant_reply(self, message: str, selection: dict[str, str | None], use_case: str, min_budget: int, max_budget: int) -> str:
-        text = (message or "").lower()
-        if any(word in text for word in ["faltan", "falta", "incompleta"]):
-            missing = [CATEGORY_LABELS[category] for category in self.missing_categories(selection)]
-            return "Faltan: " + (", ".join(missing) if missing else "ningun componente principal.")
-        if any(word in text for word in ["proximo", "siguiente", "ahora", "recomendas"]):
-            step, reason = self.next_step(selection)
-            return f"Te recomiendo elegir {step}. {reason}"
-        if any(word in text for word in ["presupuesto", "precio", "costo", "plata"]):
-            return self.budget_status(selection, min_budget, max_budget)
-        if any(word in text for word in ["valida", "compatible", "incompatible"]):
-            checks = self.compatibility_checks(selection)
-            if not checks:
-                return "Todavia faltan selecciones para validar compatibilidad."
-            return "\n".join(check.message for check in checks)
-        if any(word in text for word in ["sirve", "adecuada", "uso", "gaming", "edicion", "cad"]):
-            checks = self.adequacy(selection, use_case)
-            return "\n".join(check.message for check in checks) if checks else "Necesito mas componentes seleccionados para evaluar adecuacion."
-        if any(word in text for word in ["resumen", "estado"]):
-            return self.summary(selection, use_case, min_budget, max_budget)
-        return "Puedo responder sobre compatibilidad, presupuesto, componentes faltantes, proximo paso y adecuacion al uso."
 
     def schema(self, category: str) -> list[tuple[str, str, str, str]]:
         return COMPONENT_SCHEMA.get(category, [])
@@ -640,10 +641,10 @@ class ExpertEngine:
 
         Devuelve (componente, errores). Si hay errores el componente es None: no
         se guarda nada a medias, porque un componente incompleto rompe la
-        validacion de compatibilidad y la exportacion a Prolog.
+        validación de compatibilidad y la exportación a Prolog.
         """
         if category not in COMPONENT_SCHEMA:
-            return None, [f"Categoria desconocida: {category}."]
+            return None, [f"Categoría desconocida: {category}."]
 
         component: dict[str, Any] = {}
         errors: list[str] = []
@@ -658,7 +659,7 @@ class ExpertEngine:
                 elif text in FALSOS:
                     component[field] = False
                 else:
-                    errors.append(f"{label}: escribi si o no.")
+                    errors.append(f"{label}: escribí sí o no.")
                 continue
 
             if value in (None, "", []):
@@ -669,7 +670,7 @@ class ExpertEngine:
                 try:
                     number = int(str(value).replace(".", "").replace(",", "").strip())
                 except ValueError:
-                    errors.append(f"{label}: tiene que ser un numero entero, no '{value}'.")
+                    errors.append(f"{label}: tiene que ser un número entero, no '{value}'.")
                     continue
                 if number < 0:
                     errors.append(f"{label}: no puede ser negativo.")
@@ -678,7 +679,7 @@ class ExpertEngine:
             elif kind == "lista":
                 items = [part.strip() for part in str(value).split(",") if part.strip()]
                 if not items:
-                    errors.append(f"{label}: escribi al menos un valor, separados por coma.")
+                    errors.append(f"{label}: escribí al menos un valor, separados por coma.")
                     continue
                 component[field] = items
             else:
@@ -686,14 +687,14 @@ class ExpertEngine:
 
         identifier = component.get("id", "")
         if identifier and not ID_PATTERN.match(identifier):
-            errors.append("ID: usa solo minusculas, numeros y guion bajo (termina siendo un atomo de Prolog).")
+            errors.append("ID: usa solo minúsculas, números y guion bajo (termina siendo un átomo de Prolog).")
 
         return (None, errors) if errors else (component, [])
 
     def upsert_component(self, category: str, component: dict[str, Any]) -> tuple[bool, str]:
         """Agrega o reemplaza un componente ya validado."""
         if category not in CATEGORIES:
-            return False, "Categoria invalida."
+            return False, "Categoría inválida."
 
         _, errors = self.parse_component(category, {k: v for k, v in component.items()})
         if errors:
@@ -711,17 +712,17 @@ class ExpertEngine:
 
     def delete_component(self, category: str, component_id: str) -> tuple[bool, str]:
         if category not in CATEGORIES:
-            return False, "Categoria invalida."
+            return False, "Categoría inválida."
         before = len(self.components.get(category, []))
         self.components[category] = [item for item in self.components.get(category, []) if item["id"] != component_id]
         if len(self.components[category]) == before:
-            return False, f"No existe ningun componente con id '{component_id}'."
+            return False, f"No existe ningún componente con id '{component_id}'."
         self.save_components()
         restantes = len(self.components[category])
         if restantes == 0:
             return True, (
-                f"Eliminado: {component_id}. Ojo: {CATEGORY_LABELS[category]} quedo sin "
-                "componentes, asi que ninguna configuracion puede completarse."
+                f"Eliminado: {component_id}. Ojo: {CATEGORY_LABELS[category]} quedó sin "
+                "componentes, así que ninguna configuración puede completarse."
             )
         return True, f"Eliminado: {component_id}. Quedan {restantes} en {CATEGORY_LABELS[category]}."
 

@@ -29,10 +29,11 @@ def test_recommends_compatible_gaming_build():
     assert engine().total_cost(selection) <= 1500
 
 
-def test_assistant_reports_missing_components():
-    reply = engine().assistant_reply("Que componentes faltan?", {"cpu": "ryzen_5_5600"}, "Uso general", 0, 800)
+def test_guidance_reports_missing_components():
+    missing = engine().missing_categories({"cpu": "ryzen_5_5600"})
 
-    assert "Motherboard" in reply
+    assert "motherboard" in missing
+    assert "cpu" not in missing
 
 
 # --- Caso 4 del informe: compatible pero no adecuada ------------------------
