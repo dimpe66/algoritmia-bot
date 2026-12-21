@@ -72,15 +72,24 @@ def main() -> None:
         frameworks = list(expanded.rglob("swipl.framework"))
         if len(frameworks) != 1:
             raise RuntimeError(f"Layout inesperado del instalador: {frameworks}")
-        framework = runtime / "swipl.framework"
+        # Conservar el layout relativo del instalador: los ejecutables de la
+        # app buscan Library/Frameworks mediante sus rpaths firmados.
+        framework = runtime / "Library" / "Frameworks" / "swipl.framework"
+        framework.parent.mkdir(parents=True)
         shutil.copytree(frameworks[0], framework, symlinks=True)
+        applications = list(expanded.rglob("swipl-win.app"))
+        if len(applications) != 1:
+            raise RuntimeError(f"No se encuentra la aplicación CLI de SWI-Prolog: {applications}")
+        application = runtime / "Applications" / "swipl-win.app"
+        application.parent.mkdir(parents=True)
+        shutil.copytree(applications[0], application, symlinks=True)
     homes = list((framework / "Versions" / "A").rglob("boot.prc"))
     if len(homes) != 1:
         raise RuntimeError(f"No se encuentra un único home de SWI-Prolog: {homes}")
     config = {
         "swipl_home": homes[0].parent.relative_to(output).as_posix(),
         "swipl_library": (framework / "Versions" / "A" / "swipl").relative_to(output).as_posix(),
-        "swipl_bin": (framework / "Versions" / "A" / "bin").relative_to(output).as_posix(),
+        "swipl_bin": (application / "Contents" / "MacOS").relative_to(output).as_posix(),
     }
     for value in config.values():
         if not (output / value).exists():
@@ -110,7 +119,7 @@ def main() -> None:
         "Si macOS bloquea la apertura, revisá Ajustes del Sistema > Privacidad y seguridad,\n"
         "y autorizá la apertura únicamente si confiás en la descarga de este repositorio.\n"
         "El catálogo se guarda en data/components.json; usá una carpeta con permiso de escritura.\n\n"
-        "Licencias de Python: runtime/python; SWI-Prolog y dependencias: runtime/swipl.framework;\n"
+        "Licencias de Python: runtime/python; SWI-Prolog y dependencias: runtime/Library/Frameworks/swipl.framework;\n"
         "paquetes Python: sus directorios *.dist-info; web/vendor y web/icons.\n"
         "Fuentes de runtimes y hashes: VERSION.json.\n", encoding="utf-8")
     print(f"Paquete preparado: {output}", flush=True)
