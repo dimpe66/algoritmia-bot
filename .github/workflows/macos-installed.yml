@@ -8,13 +8,26 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-26
+    name: macOS instalado ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
       RUN_SLOW_TESTS: '1'
       PC_BUILDER_NO_BROWSER: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Verificar arquitectura nativa
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: python3 -c 'import os,platform; assert platform.machine() == os.environ["EXPECTED_ARCH"], platform.machine()'
       - name: Descargar y verificar instaladores oficiales
         run: |
           curl --fail --location --retry 3 https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg -o /tmp/python.pkg
