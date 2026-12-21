@@ -1,0 +1,48 @@
+name: macOS con instaladores oficiales
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [INICIAR_MAC.py, .github/workflows/macos-installed.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      RUN_SLOW_TESTS: '1'
+      PC_BUILDER_NO_BROWSER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y verificar instaladores oficiales
+        run: |
+          curl --fail --location --retry 3 https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg -o /tmp/python.pkg
+          curl --fail --location --retry 3 https://www.swi-prolog.org/download/stable/bin/swipl-11.0.3-1.fat.pkg -o /tmp/swipl.pkg
+          pkgutil --check-signature /tmp/python.pkg
+          pkgutil --check-signature /tmp/swipl.pkg
+          spctl --assess --type install --verbose=4 /tmp/python.pkg
+          spctl --assess --type install --verbose=4 /tmp/swipl.pkg
+      - name: Instalar los paquetes oficiales
+        run: |
+          sudo installer -pkg /tmp/python.pkg -target /
+          sudo installer -pkg /tmp/swipl.pkg -target /
+      - name: Preparar dependencias y verificar Prolog
+        run: /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -I INICIAR_MAC.py --check
+      - name: Suite completa con los runtimes instalados
+        run: /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -I INICIAR_MAC.py --test
+      - name: Verificar el arranque de la aplicación
+        run: |
+          /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -I INICIAR_MAC.py > /tmp/app.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..120}; do
+            if curl --fail --silent http://127.0.0.1:7860/config -o /tmp/config.json; then
+              python3 -c 'import json; assert json.load(open("/tmp/config.json"))["components"]'
+              cat /tmp/app.log
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/app.log
+          exit 1
