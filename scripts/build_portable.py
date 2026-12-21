@@ -36,6 +36,11 @@ def main() -> None:
             destination = output / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
+            # cmd.exe puede interpretar mal los lotes con saltos LF. Garantizar
+            # CRLF incluso si el checkout de Git o un editor cambia el formato.
+            if source.suffix.lower() in {".cmd", ".bat"}:
+                content = source.read_bytes().replace(b"\r\n", b"\n")
+                destination.write_bytes(content.replace(b"\n", b"\r\n"))
     runtime = output / "runtime" / "python"
     runtime.mkdir(parents=True)
     archive = ROOT / "dist" / "python-3.12.10-embed-amd64.zip"
