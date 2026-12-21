@@ -9,7 +9,10 @@ import tempfile
 
 
 def inspect(command):
-    result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return {"command": command, "returncode": None, "error": "timeout"}
     return {"command": command, "returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
 
 
@@ -32,6 +35,7 @@ def main():
         destination = work / "extraido"
         subprocess.run(["ditto", "-x", "-k", str(archive), str(destination)], check=True)
         package, = (path for path in destination.iterdir() if path.name != "__MACOSX")
+        package = package.resolve()
         targets = {
             "launcher": package / "INICIAR.command",
             "python": (package / "runtime/python/bin/python3").resolve(),
@@ -47,7 +51,7 @@ def main():
                       "policy_assessment": inspect(["spctl", "--assess", "--type", "execute", "--verbose=4", str(path)])}
             results["targets"][name] = result
             print(name, json.dumps(result, ensure_ascii=False), flush=True)
-        (output / "distribution-audit.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+            (output / "distribution-audit.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
