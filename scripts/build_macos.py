@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -96,10 +97,17 @@ def main() -> None:
             raise RuntimeError(f"Falta un recurso del framework: {value}")
     (runtime / "macos.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     python = runtime / "python" / "bin" / "python3"
-    # PySwip carga el framework dentro de Python, por lo que el ejecutable
-    # anfitrión también necesita la ruta relativa a sus dylibs incluidas.
-    subprocess.run(["install_name_tool", "-add_rpath", "@executable_path/../../Library/Frameworks/swipl.framework/Versions/A/Frameworks", str(python.resolve())], check=True)
-    subprocess.run(["codesign", "--force", "--sign", "-", str(python.resolve())], check=True)
+    # Python ya busca dylibs en su propio lib/. Enlazar allí las dependencias
+    # del framework evita modificar los binarios y sus firmas originales.
+    python_lib = runtime / "python" / "lib"
+    libraries = list((framework / "Versions" / "A" / "Frameworks").glob("*.dylib"))
+    if not libraries:
+        raise RuntimeError("El framework no incluye sus dependencias dylib")
+    for library in libraries:
+        link = python_lib / library.name
+        if link.exists() or link.is_symlink():
+            raise RuntimeError(f"Colisión de bibliotecas: {link.name}")
+        link.symlink_to(os.path.relpath(library, python_lib))
     subprocess.run([str(python), "-I", "-m", "pip", "install", "--only-binary=:all:", "--no-compile", "-r", str(output / "requirements.txt")], check=True)
     packages = json.loads(subprocess.check_output([str(python), "-I", "-m", "pip", "list", "--format=json"], text=True))
     manifest = {
