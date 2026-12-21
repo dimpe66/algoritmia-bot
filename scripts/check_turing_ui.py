@@ -82,6 +82,9 @@ with sync_playwright() as p:
         expect(frame.locator('#lab-note')).to_contain_text('10000 pasos')
         page.emulate_media(reduced_motion='no-preference')
         simulate(page, frame, 'AAAA','AAAA')
+        # Simular desplaza la página hacia el formulario. La reproducción se
+        # pausa fuera de pantalla, y select_option no desplaza hasta el control.
+        page.locator('iframe.turing-studio').scroll_into_view_if_needed()
         frame.locator('#speed').select_option('4')
         expect(lab).to_have_attribute('data-playing','true')
         page.wait_for_function('document.querySelector("iframe.turing-studio").contentDocument.querySelector("#turing-lab").dataset.frame!=="0"')
