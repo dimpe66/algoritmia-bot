@@ -20,6 +20,34 @@ copia descargada por cada usuario esté íntegra; su hash debe coincidir tambié
 
 ## Qué hacer con el aviso
 
+### Inicio con instaladores oficiales
+
+Hay un inicio alternativo que usa Python y SWI-Prolog instalados en el sistema:
+
+1. Instalá [Python 3.12.10 para macOS (universal2)](https://www.python.org/downloads/release/python-31210/).
+2. Instalá [SWI-Prolog 11.0.3 para macOS](https://www.swi-prolog.org/download/stable/bin/swipl-11.0.3-1.fat.pkg).
+3. Descargá `INICIAR_MAC.py` de los adjuntos del release v2.0.3 y guardalo dentro
+   de la carpeta extraída del proyecto, junto a `app.py`.
+4. Abrí Terminal en esa carpeta y ejecutá:
+
+```bash
+/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -I INICIAR_MAC.py
+```
+
+La primera ejecución requiere internet para preparar `.venv-macos` e instalar
+las dependencias de `requirements.txt`. Las siguientes reutilizan ese entorno.
+El lanzador verifica una consulta Prolog antes de iniciar, busca un puerto libre
+y abre el navegador. Mantené Terminal abierto; Ctrl+C detiene la aplicación.
+
+Los instaladores oficiales se instalan mediante el procedimiento normal de
+macOS, con sus comprobaciones de firma. Este inicio no usa el Python portable.
+
+El workflow `.github/workflows/macos-installed.yml` verifica las firmas y la
+aceptación de ambos instaladores, los instala en un runner Tahoe y comprueba
+Prolog, la suite completa y el arranque HTTP de la aplicación.
+
+### Bloqueo del portable original
+
 Si macOS ofrece una excepción para este archivo en **Configuración del Sistema
 → Privacidad y seguridad → Seguridad**, la opción se llama **Abrir de todos
 modos** o **Abrir igualmente**. Apple documenta esta opción para determinados
