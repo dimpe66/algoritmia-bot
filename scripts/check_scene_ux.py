@@ -77,6 +77,9 @@ with sync_playwright() as p:
         expect(page.locator('[data-stage="cooler"]')).to_have_attribute('aria-current','step')
         frame.locator('#part-open').click()
         expect(page.locator(f'[data-stage="{category}"]')).to_have_attribute('aria-current','step')
+        # El encabezado y el iframe se actualizan por separado. Esperar a que
+        # la escena aplique la categoría antes de inspeccionar otra pieza.
+        expect(studio).to_have_attribute('data-category',category)
         assert snapshot(page)['components']==before
         expect(frame.locator('#part-label')).not_to_be_visible()
         expect(studio).to_have_attribute('data-powered','true')
