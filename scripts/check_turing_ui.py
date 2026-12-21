@@ -25,7 +25,7 @@ def simulate(page, frame, left, right):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True, args=['--enable-unsafe-swiftshader'])
+    browser = p.chromium.launch(headless=True, args=['--enable-unsafe-swiftshader'], channel=os.environ.get('PLAYWRIGHT_CHANNEL'))
     page = browser.new_page(viewport={'width':1440,'height':1100}, reduced_motion='reduce')
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))

@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-release-${{ github.ref }}
+  group: macos-release-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -39,6 +39,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.release_tag || 'v2.0.3' }}
       GRADIO_ANALYTICS_ENABLED: 'False'
+      PLAYWRIGHT_CHANNEL: chrome
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,8 +57,8 @@ jobs:
           ditto -c -k --keepParent --norsrc "$package" "$package.zip"
       - name: Preparar navegador de pruebas
         run: |
-          python -m pip install -r requirements-dev.txt
-          python -m playwright install chromium
+          python -m pip install 'playwright>=1.50,<2'
+          test -x '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
       - name: Extraer y probar el ZIP final
         run: python scripts/test_macos_package.py "dist/algoritmia-bot-${RELEASE_TAG}-macOS-${{ matrix.arch }}-portable.zip"
       - uses: actions/upload-artifact@v4

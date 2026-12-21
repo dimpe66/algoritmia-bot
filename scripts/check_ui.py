@@ -17,7 +17,7 @@ def snapshot(page):
 
 
 with sync_playwright() as p:
-    browser=p.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+    browser=p.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'],channel=os.environ.get('PLAYWRIGHT_CHANNEL'))
     page=browser.new_page(viewport={'width':1440,'height':1100},color_scheme='light')
     errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
