@@ -408,6 +408,63 @@ class ExpertEngine:
             return f"Cerca del límite: ${total} / ${max_budget}."
         return f"Dentro del presupuesto: ${total} / ${max_budget}."
 
+    def min_completion_cost(self, selection: dict[str, str | None]) -> int | None:
+        """Cota inferior de lo que cuesta, como minimo, terminar la PC.
+
+        Lo ya gastado mas, por cada categoria que falta, la pieza mas barata que
+        es compatible con lo elegido. Es la misma idea que la poda por costo de
+        `search_configurations`: como cada categoria que falta necesita una pieza
+        y ninguna cuesta menos que esa, el costo real nunca es menor. Puede
+        subestimar (ignora como interactuan entre si las piezas que faltan), pero
+        nunca sobreestima, asi que no marca como imposible algo que se puede
+        completar. Devuelve None si una categoria no tiene ninguna opcion
+        compatible: con esa seleccion la PC no se puede terminar.
+
+        Usa las reglas en Python a proposito: se calcula para cada opcion de cada
+        selector en cada render, y cruzar a Prolog tantas veces seria lento. La
+        equivalencia de las reglas esta testeada en tests/test_prolog_parity.py.
+        """
+        total = self.total_cost(selection)
+        for category in self.missing_categories(selection):
+            cheapest = self._cheapest_compatible_price(selection, category)
+            if cheapest is None:
+                return None
+            total += cheapest
+        return total
+
+    def blocked_category(self, selection: dict[str, str | None]) -> str | None:
+        """La primera categoria que falta y no tiene ninguna opcion compatible
+        con lo elegido (por ejemplo, ninguna fuente alcanza la potencia que
+        piden ese CPU y esa GPU). None si todas tienen alguna opcion."""
+        for category in self.missing_categories(selection):
+            if self._cheapest_compatible_price(selection, category) is None:
+                return category
+        return None
+
+    def _cheapest_compatible_price(self, selection: dict[str, str | None], category: str) -> int | None:
+        prices = []
+        for item in self.components.get(category, []):
+            candidate = dict(selection)
+            candidate[category] = item["id"]
+            checks = self.compatibility_checks(candidate, focus=category, use_prolog=False)
+            if all(check.ok for check in checks):
+                prices.append(int(item.get("price", 0)))
+        return min(prices) if prices else None
+
+    def completion_shortfall(self, selection: dict[str, str | None], max_budget: int) -> int:
+        """Cuanto supera el tope el costo minimo para completar la PC (0 si entra).
+
+        Sin tope (maximo <= 0) nunca hay faltante. Si la seleccion no se puede
+        completar por compatibilidad, tampoco: ese problema ya lo marca el
+        diagnostico de compatibilidad.
+        """
+        if max_budget <= 0:
+            return 0
+        minimum = self.min_completion_cost(selection)
+        if minimum is None:
+            return 0
+        return max(0, minimum - max_budget)
+
     def adequacy(self, selection: dict[str, str | None], use_case: str) -> list[Check]:
         profile = USE_PROFILES.get(use_case, USE_PROFILES["Uso general"])
         selected = self.selected_components(selection)

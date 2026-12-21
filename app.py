@@ -776,8 +776,35 @@ def id_from_choice(category: str, label: str | None) -> str | None:
     return None
 
 
-def step_choices(category: str, selection: dict[str, str | None]) -> list[str]:
-    return [choice_label(category, item) for item in engine.compatible_options(category, selection)]
+def option_shortfall(category: str, item: dict[str, Any], selection: dict[str, str | None], max_budget: int) -> int:
+    """Cuanto se pasaria del tope, como minimo, si se elige `item` y se completa la PC."""
+    return engine.completion_shortfall({**selection, category: item["id"]}, max_budget)
+
+
+def budget_aware_label(category: str, item: dict[str, Any], selection: dict[str, str | None], max_budget: int) -> str:
+    """El texto de la opción, con un aviso si elegirla deja la PC imposible de
+    completar dentro del presupuesto. Solo avisa: el modo experto permite
+    explorar, y la decisión queda en manos del usuario."""
+    label = choice_label(category, item)
+    candidate = {**selection, category: item["id"]}
+    blocked = engine.blocked_category(candidate)
+    if blocked:
+        label += f"   ·   ⚠ sin {CATEGORY_LABELS[blocked].lower()} compatible para completar"
+        return label
+    shortfall = option_shortfall(category, item, selection, max_budget)
+    if shortfall:
+        label += f"   ·   ⚠ no alcanza para completar (+{money(shortfall)})"
+    return label
+
+
+def step_choices(category: str, selection: dict[str, str | None], max_budget: int = 0) -> list[tuple[str, str]]:
+    """Opciones del paso como (texto visible, valor). El valor es siempre
+    `choice_label`, para que `id_from_choice` siga encontrando el componente
+    aunque el texto visible lleve el aviso de presupuesto."""
+    return [
+        (budget_aware_label(category, item, selection, max_budget), choice_label(category, item))
+        for item in engine.compatible_options(category, selection)
+    ]
 
 
 def progress_percent(selection: dict[str, str | None]) -> int:
@@ -1001,6 +1028,32 @@ def expert_html(selection: dict[str, str | None], use_case: str, min_budget: int
     budget_state_class, _ = budget_state(selection, max_budget, min_budget)
     budget_kind = {"good": "ok", "warn": "warn", "bad": "bad"}[budget_state_class]
 
+    # Lo que falta para terminar la PC, no solo lo gastado: si no, el usuario
+    # puede gastar casi todo en las primeras piezas y quedarse sin presupuesto.
+    completion = ""
+    missing = engine.missing_categories(selection)
+    minimum = engine.min_completion_cost(selection)
+    blocked = engine.blocked_category(selection) if missing else None
+    if blocked:
+        completion = (
+            f'<div class="check bad">{status_icon("bad")}<div><b>No se puede completar.</b> '
+            f"Ningún componente de {CATEGORY_LABELS[blocked]} es compatible con lo que elegiste. "
+            f"Cambiá alguna de las piezas elegidas.</div></div>"
+        )
+    elif missing and max_budget > 0 and minimum is not None and not budget_range_error(min_budget, max_budget):
+        if minimum > max_budget:
+            completion = (
+                f'<div class="check bad">{status_icon("bad")}<div><b>No alcanza para completar.</b> '
+                f"Con lo elegido, terminar la PC cuesta como mínimo {money(minimum)}: "
+                f"{money(minimum - max_budget)} más que el tope. Cambiá alguna pieza por una más económica.</div></div>"
+            )
+        else:
+            completion = (
+                f'<div class="check ok">{status_icon("ok")}<div><b>Se puede completar.</b> '
+                f"Terminar la PC cuesta como mínimo {money(minimum)}; quedan "
+                f"{money(max_budget - minimum)} de margen sobre ese mínimo.</div></div>"
+            )
+
     return f"""
     <div class="panel">
       <h3>Diagnóstico experto
@@ -1014,18 +1067,19 @@ def expert_html(selection: dict[str, str | None], use_case: str, min_budget: int
       <h4>3 · Presupuesto</h4>
       <div class="checks">
         <div class="check {budget_kind}">{status_icon(budget_kind)}<div>{engine.budget_status(selection, min_budget, max_budget)}</div></div>
+        {completion}
       </div>
     </div>
     """
 
 
-def current_choice_update(selection: dict[str, str | None], step_index: int) -> Any:
+def current_choice_update(selection: dict[str, str | None], step_index: int, max_budget: int = 0) -> Any:
     category = CATEGORIES[step_index]
-    choices = step_choices(category, selection)
+    choices = step_choices(category, selection, max_budget)
     item = engine.by_id(category, selection.get(category))
     value = choice_label(category, item) if item else None
-    if value and value not in choices:
-        choices = [value, *choices]
+    if value and value not in [plain for _, plain in choices]:
+        choices = [(budget_aware_label(category, item, selection, max_budget), value), *choices]
     return gr.update(label=f"Opciones compatibles de {CATEGORY_LABELS[category]}", choices=choices, value=value)
 
 
@@ -1119,12 +1173,12 @@ def render_state(selection: dict[str, str | None], step_index: int, use_case: st
         step_index,
         progress_html(selection, step_index, use_case, low, high),
         step_header_html(selection, step_index),
-        current_choice_update(selection, step_index),
+        current_choice_update(selection, step_index, high),
         component_detail_html(selection, step_index),
         build_html(selection, use_case, low, high),
         expert_html(selection, use_case, low, high),
         *guided_updates(selection, step_index, use_case, high, not budget_error),
-        *[gr.update(choices=[(choice_label(cat, item), item["id"]) for item in engine.components[cat]], value=selection.get(cat)) for cat in CATEGORIES],
+        *[gr.update(choices=[(budget_aware_label(cat, item, selection, high), item["id"]) for item in engine.components[cat]], value=selection.get(cat)) for cat in CATEGORIES],
         build_tools_html(selection),
         feedback,
         gr.update(interactive=not budget_error),
