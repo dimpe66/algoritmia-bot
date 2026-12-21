@@ -1,4 +1,4 @@
-"""Inicio local del paquete portable de Windows, sin instalación del sistema."""
+"""Inicio local de los paquetes portables de Windows y macOS."""
 from __future__ import annotations
 
 import os
@@ -15,13 +15,11 @@ ROOT = Path(__file__).resolve().parent
 
 def main() -> None:
     os.chdir(ROOT)
-    runtime = ROOT / "runtime" / "swipl"
-    dll_directory = None
-    if runtime.is_dir():
-        os.environ["SWI_HOME_DIR"] = str(runtime)
-        os.environ["PATH"] = str(runtime / "bin") + os.pathsep + os.environ.get("PATH", "")
-        if hasattr(os, "add_dll_directory"):
-            dll_directory = os.add_dll_directory(str(runtime / "bin"))
+    # -I evita paquetes del usuario; agregar únicamente las fuentes incluidas.
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from src.portable_runtime import configure_runtime
+    dll_directory = configure_runtime(ROOT)
     os.environ["GRADIO_SHARE"] = "0"
     os.environ["GRADIO_SERVER_NAME"] = "127.0.0.1"
     os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"

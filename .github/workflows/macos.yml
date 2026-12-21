@@ -1,0 +1,93 @@
+name: Paquetes macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release existente al que agregar los paquetes
+        required: true
+        default: v2.0.3
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/macos.yml
+      - scripts/build_macos.py
+      - scripts/test_macos_package.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || 'v2.0.3' }}
+      GRADIO_ANALYTICS_ENABLED: 'False'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verificar arquitectura nativa
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: python -c 'import os,platform; assert platform.machine() == os.environ["EXPECTED_ARCH"], platform.machine()'
+      - name: Construir con runtimes incluidos
+        run: python scripts/build_macos.py --version "$RELEASE_TAG"
+      - name: Comprimir con permisos y enlaces de macOS
+        run: |
+          package="dist/algoritmia-bot-${RELEASE_TAG}-macOS-${{ matrix.arch }}-portable"
+          ditto -c -k --keepParent --norsrc "$package" "$package.zip"
+      - name: Preparar navegador de pruebas
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m playwright install chromium
+      - name: Extraer y probar el ZIP final
+        run: python scripts/test_macos_package.py "dist/algoritmia-bot-${RELEASE_TAG}-macOS-${{ matrix.arch }}-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            dist/*macOS-*.zip
+            dist/validacion-macOS-*.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico-macos-${{ matrix.arch }}
+          include-hidden-files: true
+          path: .artifacts/
+
+  publish:
+    name: Agregar al release
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'v2.0.3' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos-*
+          merge-multiple: true
+          path: dist/macos-release
+      - name: Publicar los dos paquetes aprobados
+        run: python scripts/publish_macos.py --version "$RELEASE_TAG" --directory dist/macos-release

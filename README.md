@@ -4,6 +4,10 @@ Para usar la entrega sin instalar Python ni Prolog, descargá **algoritmia-bot-v
 
 Para preparar otro paquete desde Windows, con las dependencias instaladas: `python scripts/build_portable.py --version v2.0.3`. El script copia las fuentes versionadas, descarga Python embebido de python.org, resuelve las dependencias desde el entorno instalado y copia SWI-Prolog desde `C:\Program Files\swipl` (configurable con `--swipl`). El destino en `dist/` debe ser nuevo. Después de probarlo, comprimí la carpeta completa; `VERSION.json` registra el commit y las versiones incluidas.
 
+Para **macOS**, el release también admite paquetes separados para **Apple Silicon (`arm64`, M1 y posteriores)** e **Intel (`x86_64`)**. Extraé todo el ZIP correspondiente y abrí **INICIAR.command**; se abre el navegador y Terminal debe permanecer abierto. Incluyen Python y SWI-Prolog, sin requerir Homebrew. El flujo de publicación prueba ambos paquetes en macOS 15 antes de adjuntarlos; las versiones anteriores del sistema no están verificadas. El lanzador del proyecto no tiene firma Developer ID ni notarización: si macOS bloquea su apertura, revisá Ajustes del Sistema → Privacidad y seguridad y autorizá sólo si confiás en esta descarga.
+
+La compilación reproducible está en `.github/workflows/macos.yml`. En un Mac: `python3 scripts/build_macos.py --version v2.0.3`, comprimí con `ditto -c -k --keepParent --norsrc dist/algoritmia-bot-v2.0.3-macOS-arm64-portable dist/algoritmia-bot-v2.0.3-macOS-arm64-portable.zip` (cambiá `arm64` por `x86_64` para Intel) y ejecutá `python3 scripts/test_macos_package.py dist/algoritmia-bot-v2.0.3-macOS-arm64-portable.zip` con las dependencias de desarrollo y Chromium instalados. `VERSION.json` y los archivos `validacion-macOS-*.json` registran el commit, el sistema probado y las versiones incluidas; `MACOS-SHA256SUMS.txt` verifica esos ZIPs por separado del paquete Windows.
+
 Trabajo final de Algoritmia y Lógica Computacional. Ayuda a elegir una PC compatible, evalúa su adecuación al uso y controla el presupuesto. Incluye asistencia gráfica paso a paso, motor Prolog, búsqueda con poda y modelos formales ejecutables.
 
 ## Iniciar
