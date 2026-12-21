@@ -1,0 +1,30 @@
+name: Auditoría de distribución macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/macos-distribution.yml
+      - scripts/check_macos_distribution.py
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: macos-15
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verificar la descarga, las firmas y la política de macOS
+        run: python scripts/check_macos_distribution.py --version v2.0.3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-distribution-audit
+          include-hidden-files: true
+          path: .artifacts/macos-distribution/
